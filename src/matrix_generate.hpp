@@ -3,12 +3,13 @@
 #include <time.h>
 #include <string>
 #include <math.h>
+#include <random>
 
 using namespace std;
 
 void generate_matrix(int height, int width)
 {
-	double temp;
+	float temp;
 	srand(time(NULL));
 	
 	string path = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
@@ -16,9 +17,12 @@ void generate_matrix(int height, int width)
 	FILE* fp = fopen(path.data(), "w");
 
 	for (int i = 0; i < height * width; i++)
-	{
-		temp = rand() % 100000 / (float)100000;
-		fprintf(fp, "%lf ", temp);  
+	{	
+		static std::random_device rd;
+    static std::mt19937 gen(rd());
+    static std::uniform_real_distribution<float> dis(-50, 50);
+    temp = dis(gen);
+		fprintf(fp, "%f ", temp);  
 	}
 
 	fclose(fp);
@@ -27,7 +31,7 @@ void generate_matrix(int height, int width)
 
 void generate_matrix_plus(int height, int width, int e_max)
 {
-	double temp;
+	float temp;
 	srand(time(NULL));
 	
 	string path = "./data/robust_test/case1.txt";
@@ -41,7 +45,7 @@ void generate_matrix_plus(int height, int width, int e_max)
 		int sign = temp > 0.5 ? 1 : -1;
 
 		temp = temp * pow(10, sign * ex);
-		fprintf(fp, "%lf ", temp);  
+		fprintf(fp, "%f ", temp);  
 	}
 
 	fclose(fp);

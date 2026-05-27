@@ -1,0 +1,4 @@
+==469004== NVPROF is profiling process 469004, command: ./test 11 10 256
+==469004== Profiling application: ./test 11 10 256
+==469004== Profiling result:
+No events/metrics were profiled.

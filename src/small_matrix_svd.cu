@@ -10,18 +10,18 @@
 #include "result_print.cu"
 #include "utils.cu"
 
-void svd_small_matrix(double* dev_A, int* shape, double* dev_diag, double* dev_U, double* dev_V, double* test_tag=nullptr)
+void svd_small_matrix(float* dev_A, int* shape, float* dev_diag, float* dev_U, float* dev_V, float* test_tag=nullptr)
 {
     int batch = shape[0];
     int height = shape[1];
     int width = shape[2];
 	int *dev_roundRobin;
 
-    cudaMemset(dev_V, 0, sizeof(double) * width * width * batch);
-	cudaMemset(dev_U, 0, sizeof(double) * height * height * batch);
+    cudaMemset(dev_V, 0, sizeof(float) * width * width * batch);
+	cudaMemset(dev_U, 0, sizeof(float) * height * height * batch);
 
     clock_t start_cpu, stop_cpu;
-    double our_time = 0;
+    float our_time = 0;
     if (height >= width)
     {
         if (width % 2 == 0)
@@ -48,7 +48,7 @@ void svd_small_matrix(double* dev_A, int* shape, double* dev_diag, double* dev_U
             
             cudaDeviceSynchronize();
             stop_cpu = clock(); //&2.3
-            our_time = (double)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
+            our_time = (float)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
         }
         else
         {
@@ -62,7 +62,7 @@ void svd_small_matrix(double* dev_A, int* shape, double* dev_diag, double* dev_U
             small_svd_odd_column<<<batch, 16 * (width + 1) / 2>>>(dev_A, height, width, dev_U, dev_V, dev_diag, dev_roundRobin);    //&1.2
             cudaDeviceSynchronize();
             stop_cpu = clock();
-            our_time = (double)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
+            our_time = (float)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
         }
     }
     else
@@ -79,7 +79,7 @@ void svd_small_matrix(double* dev_A, int* shape, double* dev_diag, double* dev_U
             small_svd_even_column_trans<<<batch, 16 * height / 2>>>(dev_A, height, width, dev_U, dev_V, dev_diag, dev_roundRobin);  //&1.2
             cudaDeviceSynchronize();
             stop_cpu = clock();
-            our_time = (double)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
+            our_time = (float)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
         }
         else
         {
@@ -93,7 +93,7 @@ void svd_small_matrix(double* dev_A, int* shape, double* dev_diag, double* dev_U
             small_svd_odd_column_trans<<<batch, 16 * (height + 1) / 2>>>(dev_A, height, width, dev_U, dev_V, dev_diag, dev_roundRobin); //&1.2
             cudaDeviceSynchronize();
             stop_cpu = clock();
-            our_time = (double)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
+            our_time = (float)(stop_cpu - start_cpu) / CLOCKS_PER_SEC;
         }
     }
 

@@ -1,0 +1,85 @@
+==PROF== Connected to process 731616 (/mnt/home/luanxinya/WCycleSVD/test)
+==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 1. For instructions on enabling permissions and to get more information see https://developer.nvidia.com/ERR_NVGPUCTRPERM
+==PROF== Disconnected from process 731616
+Find the device successfully.
+Device Name : NVIDIA GeForce RTX 3090.
+totalGlobalMem : 25438126080.
+sharedMemPerBlock : 49152.
+regsPerBlock : 65536.
+warpSize : 32.
+memPitch : 2147483647.
+maxThreadsPerBlock : 1024.
+maxThreadsDim[0 - 2] : 1024 1024 64.
+maxGridSize[0 - 2] : 2147483647 65535 65535.
+totalConstMem : 65536.
+major.minor : 8.6.
+clockRate : 1755000.
+textureAlignment : 512.
+deviceOverlap : 1.
+multiProcessorCount : 82.
+
+maxThreadsPerMultiProcessor : 1536
+sharedMemPerMultiprocessor : 102400
+regsPerMultiprocessor : 65536
+Device Name : NVIDIA GeForce RTX 3090.
+totalGlobalMem : 25438126080.
+sharedMemPerBlock : 49152.
+regsPerBlock : 65536.
+warpSize : 32.
+memPitch : 2147483647.
+maxThreadsPerBlock : 1024.
+maxThreadsDim[0 - 2] : 1024 1024 64.
+maxGridSize[0 - 2] : 2147483647 65535 65535.
+totalConstMem : 65536.
+major.minor : 8.6.
+clockRate : 1755000.
+textureAlignment : 512.
+deviceOverlap : 1.
+multiProcessorCount : 82.
+
+maxThreadsPerMultiProcessor : 1536
+sharedMemPerMultiprocessor : 102400
+regsPerMultiprocessor : 65536
+Device Name : NVIDIA GeForce RTX 3090.
+totalGlobalMem : 25435242496.
+sharedMemPerBlock : 49152.
+regsPerBlock : 65536.
+warpSize : 32.
+memPitch : 2147483647.
+maxThreadsPerBlock : 1024.
+maxThreadsDim[0 - 2] : 1024 1024 64.
+maxGridSize[0 - 2] : 2147483647 65535 65535.
+totalConstMem : 65536.
+major.minor : 8.6.
+clockRate : 1755000.
+textureAlignment : 512.
+deviceOverlap : 1.
+multiProcessorCount : 82.
+
+maxThreadsPerMultiProcessor : 1536
+sharedMemPerMultiprocessor : 102400
+regsPerMultiprocessor : 65536
+Device Name : NVIDIA GeForce RTX 3090.
+totalGlobalMem : 25438126080.
+sharedMemPerBlock : 49152.
+regsPerBlock : 65536.
+warpSize : 32.
+memPitch : 2147483647.
+maxThreadsPerBlock : 1024.
+maxThreadsDim[0 - 2] : 1024 1024 64.
+maxGridSize[0 - 2] : 2147483647 65535 65535.
+totalConstMem : 65536.
+major.minor : 8.6.
+clockRate : 1755000.
+textureAlignment : 512.
+deviceOverlap : 1.
+multiProcessorCount : 82.
+
+maxThreadsPerMultiProcessor : 1536
+sharedMemPerMultiprocessor : 102400
+regsPerMultiprocessor : 65536
+================== test0 ==================
+matrix:10×512×512, cusovler svd total: 9.155226
+single value have been print in 'io_files/out_lib.txt'
+==WARNING== No kernels were profiled.
+==WARNING== Profiling kernels launched by child processes requires the --target-processes all option.

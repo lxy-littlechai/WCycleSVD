@@ -1,4 +1,4 @@
-#define PRECISION 1e-7
+#define PRECISION 1e-7f
 #include <cuda.h>
 #include <cuda_runtime.h>
 #include <iostream>
@@ -14,10 +14,10 @@ __device__ int p_a[2][2000];
 __device__ int p1[2000];
 __device__ int p_ab[2][2000][2000];
 __device__ int pp[2000];
-static double* gm_V = NULL;
+static float* gm_V = NULL;
 
 // <<<(2*p*q, batch, 1), 128>>>
-__global__ void generateDev_A(double *dev_A0, double *dev_A, double *dev_V, int height0, int width0, int height, int width, int p, int k, int q)
+__global__ void generateDev_A(float *dev_A0, float *dev_A, float *dev_V, int height0, int width0, int height, int width, int p, int k, int q)
 {
 	unsigned bidxx = blockIdx.x % q;	// 0~7 % 2
 	unsigned bidxy = blockIdx.x / q;	// 0~7 / 2
@@ -43,13 +43,13 @@ __global__ void generateDev_A(double *dev_A0, double *dev_A, double *dev_V, int 
 }
 
 //<< <2 * p*batch, 128 >> >
-__global__ void computeFnorm1(double *dev_A, double *temp_Fnorm, int p, int q, int height, int width, int k)
+__global__ void computeFnorm1(float *dev_A, float *temp_Fnorm, int p, int q, int height, int width, int k)
 {
-	double tmp = 0;
+	float tmp = 0;
 	int locx = threadIdx.x % 32;
 	int locy = threadIdx.x / 32;
 	int iter = k / 4;
-	__shared__ double sm_Fnorm[4];
+	__shared__ float sm_Fnorm[4];
 	for (int j = 0; j < q; j++)
 	{
 		for (int i = 0; i < iter; i++)
@@ -71,10 +71,10 @@ __global__ void computeFnorm1(double *dev_A, double *temp_Fnorm, int p, int q, i
 	}
 }
 
-__global__ void computeFnorm2(double *temp_Fnorm, double *Fnorm, int p)
+__global__ void computeFnorm2(float *temp_Fnorm, float *Fnorm, int p)
 {
-	//extern __shared__ double fnorm[];
-	double tmp = 0;
+	//extern __shared__ float fnorm[];
+	float tmp = 0;
 	int tid = threadIdx.x;
 	for (int i = tid; i < 2 * p; i += 32)
 	{
@@ -84,7 +84,7 @@ __global__ void computeFnorm2(double *temp_Fnorm, double *Fnorm, int p)
 	{
 		tmp += __shfl_xor_sync(-1, tmp, s);
 	}
-	Fnorm[blockIdx.x] = sqrt(tmp);
+	Fnorm[blockIdx.x] = sqrtf(tmp);
 }
 
 __device__ void push_forward(int *p_a, int *p_b, int i, int length_b)
@@ -171,14 +171,14 @@ __global__ void getRankNewNew(int row)
 }
 
 //<< < 2 * p*batch, 128 >> >
-__global__ void compute_norm(double *dev_A, double *dev_norm, unsigned int *dev_order, int height, int width, int p, int q, int k)
+__global__ void compute_norm(float *dev_A, float *dev_norm, unsigned int *dev_order, int height, int width, int p, int q, int k)
 {
 	int tid = threadIdx.x;
 	int bid = blockIdx.x;
 	int locx = tid % 32;
 	int locy = tid / 32;
 	int iter = k / 4;
-	__shared__ double sm_norm[4];
+	__shared__ float sm_norm[4];
 	if (tid == 0)
 	{
 		dev_order[bid] = bid % (2 * p);
@@ -186,7 +186,7 @@ __global__ void compute_norm(double *dev_A, double *dev_norm, unsigned int *dev_
 	
 	__syncthreads();
 
-	double tmp = 0;
+	float tmp = 0;
 	for (int j = 0; j < q; j++)
 	{
 		for (int i = 0; i < iter; i++)
@@ -208,9 +208,9 @@ __global__ void compute_norm(double *dev_A, double *dev_norm, unsigned int *dev_
 }
 
 //<< <batch, 1024 >> > (dev_norm, dev_order, 2 * p, p);
-__global__ void binoticSort_original(double *value, unsigned int *arr1, unsigned int len, int p)
+__global__ void binoticSort_original(float *value, unsigned int *arr1, unsigned int len, int p)
 {
-	__shared__ double buf[1024];
+	__shared__ float buf[1024];
 	__shared__ unsigned int buf_index1[1024];
 	int bid = blockIdx.x;
 	// buf[threadIdx.x] = (threadIdx.x < len ? value[bid * 2 * p + threadIdx.x] : 0xffffffffu * 1.0);	// seriously?
@@ -223,8 +223,8 @@ __global__ void binoticSort_original(double *value, unsigned int *arr1, unsigned
 		for (unsigned jj = kk >> 1; jj > 0; jj >>= 1)
 		{ //merge longer binotic into shorter binotic
 			unsigned swapIdx = threadIdx.x ^ jj;	// 按位异或
-			double myelem = buf[threadIdx.x];
-			double other = buf[swapIdx];
+			float myelem = buf[threadIdx.x];
+			float other = buf[swapIdx];
 			unsigned int myindex1 = buf_index1[threadIdx.x];
 
 			__syncthreads();
@@ -265,12 +265,12 @@ __global__ void binoticSort_original(double *value, unsigned int *arr1, unsigned
 
 	// if(threadIdx.x==0)
 	// {
-	// 	printf("order:%d-%d-%d-%d, norm:%lf-%lf-%lf-%lf\n", arr1[0], arr1[1], arr1[2], arr1[3], 
+	// 	printf("order:%d-%d-%d-%d, norm:%f-%f-%f-%f\n", arr1[0], arr1[1], arr1[2], arr1[3], 
 	// 		value[0], value[1], value[2], value[3]);
 	// }
 }
 
-void parallel_ordering_choice(int p, int q, unsigned int *dev_order, double *dev_A, int height, int width, double *dev_norm, int batch, int k)
+void parallel_ordering_choice(int p, int q, unsigned int *dev_order, float *dev_A, int height, int width, float *dev_norm, int batch, int k)
 {
 
 	compute_norm<<<2 * p * batch, 128>>>(dev_A, dev_norm, dev_order, height, width, p, q, k);
@@ -293,16 +293,16 @@ bool ifallpass(unsigned *host_allpass, int batch, int p)
 }
 
 // <<<batch, 256>>>
-__global__ void init_dev_V(double* dev_V, int width){
+__global__ void init_dev_V(float* dev_V, int width){
 	int tid = threadIdx.x;
 	for(int i=tid; i<width; i += blockDim.x)
 		dev_V[blockIdx.x*width*width + i*width + i] = 1;
 }
 
 // <<<(p, batch), 256>>> max w = 128 
-__global__ void match_Aij(double *dev_A, int height, int width, int iterNum, unsigned int *dev_order, int *dev_pairsOfEVD, double *dev_Aij, int p, int k){
+__global__ void match_Aij(float *dev_A, int height, int width, int iterNum, unsigned int *dev_order, int *dev_pairsOfEVD, float *dev_Aij, int p, int k){
 	__shared__ int index[2];	// 配对的列块索引i和j
-	__shared__ double temp[256];
+	__shared__ float temp[256];
 	int tid = threadIdx.x;		// 0~255
 	if(tid==0 && k>128)	printf("error!!!\n");
 
@@ -336,7 +336,7 @@ __global__ void match_Aij(double *dev_A, int height, int width, int iterNum, uns
 		}
 
 		// if(blockIdx.y * p*2*k*height + blockIdx.x * 2*k*height + offset == 16)
-		// 	printf("hi %lf\n", dev_A[blockIdx.y * height*width + (index[tid/128]*k + tid%128)*height + step]);
+		// 	printf("hi %f\n", dev_A[blockIdx.y * height*width + (index[tid/128]*k + tid%128)*height + step]);
 		
 		offset ++;
 
@@ -346,14 +346,14 @@ __global__ void match_Aij(double *dev_A, int height, int width, int iterNum, uns
 }
 
 //  <<<(p, batch), 16*16>>> max k = 128 min k = 16
-__global__ void converge_verify(double* dev_G, int size, double *dev_Fnorm, unsigned int *dev_pass, int p, int k, int iterNum){
+__global__ void converge_verify(float* dev_G, int size, float *dev_Fnorm, unsigned int *dev_pass, int p, int k, int iterNum){
 	int tid = threadIdx.x;
-	__shared__ double aiaj[16][16];
+	__shared__ float aiaj[16][16];
 	aiaj[tid/16][tid%16] = 0;	// init aiaj
 
 	int idx = tid % 16 + k;
 	int idy = tid / 16;
-	double temp = 0;
+	float temp = 0;
 	while(idx < 2*k){
 		while(idy < k){
 			temp = dev_G[(blockIdx.y*p + blockIdx.x) * 2*k*2*k + idx * 2*k + idy];
@@ -377,14 +377,14 @@ __global__ void converge_verify(double* dev_G, int size, double *dev_Fnorm, unsi
 		for(int i=1; i<16; i++)
 			aiaj[0][0] += aiaj[i][0];
 		
-		if(sqrt(aiaj[0][0]) > 10.0 * PRECISION * dev_Fnorm[blockIdx.y])
+		if(sqrtf(aiaj[0][0]) > 10.0 * PRECISION * dev_Fnorm[blockIdx.y])
 		{
 			//not orthogonal
 			dev_pass[p * blockIdx.y + blockIdx.x] = 0;
 		}
 
 		// if(blockIdx.x==0 && blockIdx.y==0 && iterNum==0){
-		// 	printf("sqrt aiaj:%lf\n", sqrt(aiaj[0][0]));
+		// 	printf("sqrt aiaj:%f\n", sqrtf(aiaj[0][0]));
 		// }
 	}
 		
@@ -392,12 +392,12 @@ __global__ void converge_verify(double* dev_G, int size, double *dev_Fnorm, unsi
 
 // generate Gram Matrix step1, match A_ij do the GEMM 
 // <<<(sliceNum, p, batch), 256>>>
-__global__ void generate_jointG00(double *dev_A, int height, int width, unsigned int *dev_order, unsigned int *dev_pass, int p, int q, int *dev_pairsOfEVD,
-								  double *dev_AiAi, double *dev_AiAj, double *dev_AjAj, int iterNum, int k, int slice, int sliceNum)
+__global__ void generate_jointG00(float *dev_A, int height, int width, unsigned int *dev_order, unsigned int *dev_pass, int p, int q, int *dev_pairsOfEVD,
+								  float *dev_AiAi, float *dev_AiAj, float *dev_AjAj, int iterNum, int k, int slice, int sliceNum)
 {
 	__shared__ int index[2];
-	__shared__ double sm_Ai[32][25];
-	__shared__ double sm_Aj[32][25];
+	__shared__ float sm_Ai[32][25];
+	__shared__ float sm_Aj[32][25];
 	int tid = threadIdx.x;			// 0~255
 	int tid1 = threadIdx.x + 256;	// 256~511
 	int tid2 = threadIdx.x + 512;	// 512~767
@@ -416,15 +416,15 @@ __global__ void generate_jointG00(double *dev_A, int height, int width, unsigned
 
 	__syncthreads();
 
-	double Cvalueii = 0.0;
-	double Cvalueij = 0.0;
-	double Cvaluejj = 0.0;
-	double Cvalueii1 = 0.0;
-	double Cvalueij1 = 0.0;
-	double Cvaluejj1 = 0.0;
-	double Cvalueii2 = 0.0;
-	double Cvalueij2 = 0.0;
-	double Cvaluejj2 = 0.0;
+	float Cvalueii = 0.0;
+	float Cvalueij = 0.0;
+	float Cvaluejj = 0.0;
+	float Cvalueii1 = 0.0;
+	float Cvalueij1 = 0.0;
+	float Cvaluejj1 = 0.0;
+	float Cvalueii2 = 0.0;
+	float Cvalueij2 = 0.0;
+	float Cvaluejj2 = 0.0;
 	int locx = tid % 32; 	// (0~31)
 	int locy = tid / 32;	// (0~7)
 
@@ -516,17 +516,17 @@ __global__ void generate_jointG00(double *dev_A, int height, int width, unsigned
 
 // generate Gram Matrix step2, fill jointG and do the converge verification
 // <<<(p, batch, 1), 256>>>
-__global__ void generate_jointG21(double *dev_jointG, double *dev_AiAi, double *dev_AiAj, double *dev_AjAj, double *dev_Fnorm, unsigned int *dev_pass, int p, int k, int sliceNum, double tol = 0)
+__global__ void generate_jointG21(float *dev_jointG, float *dev_AiAi, float *dev_AiAj, float *dev_AjAj, float *dev_Fnorm, unsigned int *dev_pass, int p, int k, int sliceNum, float tol = 0)
 {
 	int tid = threadIdx.x;
 	int locx;
 	int locy;
-	__shared__ double sum[8];
-	double d = 0;
-	double value1 = 0;
-	double value2 = 0;
-	double value3 = 0;
-	double tmp = 0;
+	__shared__ float sum[8];
+	float d = 0;
+	float value1 = 0;
+	float value2 = 0;
+	float value3 = 0;
+	float tmp = 0;
 
 	if (k <= 16)
 	{
@@ -562,13 +562,13 @@ __global__ void generate_jointG21(double *dev_jointG, double *dev_AiAi, double *
 				sum[0] += sum[i];
 			}
 
-			double threshold;
+			float threshold;
 			if(tol != 0)
 				threshold = tol * dev_Fnorm[blockIdx.y] * dev_Fnorm[blockIdx.y];
 			else
 				threshold = PRECISION * dev_Fnorm[blockIdx.y] * dev_Fnorm[blockIdx.y];
 
-			if (sqrt(sum[0]) > threshold)
+			if (sqrtf(sum[0]) > threshold)
 			{
 				dev_pass[p * blockIdx.y + blockIdx.x] = 0;	// not converge
 			}
@@ -632,12 +632,12 @@ __global__ void generate_jointG21(double *dev_jointG, double *dev_AiAi, double *
 			{
 				sum[0] += sum[i];
 			}
-			double threshold;
+			float threshold;
 			if(tol != 0)
 				threshold = tol * dev_Fnorm[blockIdx.y] * dev_Fnorm[blockIdx.y];
 			else
 				threshold = PRECISION * dev_Fnorm[blockIdx.y] * dev_Fnorm[blockIdx.y];
-			if (sqrt(sum[0]) > threshold)
+			if (sqrtf(sum[0]) > threshold)
 			{
 				dev_pass[p * blockIdx.y + blockIdx.x] = 0;	// not converge
 			}
@@ -647,10 +647,10 @@ __global__ void generate_jointG21(double *dev_jointG, double *dev_AiAi, double *
 }
 
 // k=1
-__global__ void updateBlockColumn2(double* dev_A, double* dev_V, double* dev_jointG, int* dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice) {
-	__shared__ double sm_A[32 * 48];
-	__shared__ double sm_V[32 * 48];
-	__shared__ double sm_G[48 * 48];   ///32* 2k    2k*2k  =  32*2k
+__global__ void updateBlockColumn2(float* dev_A, float* dev_V, float* dev_jointG, int* dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice) {
+	__shared__ float sm_A[32 * 48];
+	__shared__ float sm_V[32 * 48];
+	__shared__ float sm_G[48 * 48];   ///32* 2k    2k*2k  =  32*2k
 	__shared__ unsigned index[2];
 	int iter = slice / 32;
 	int tid = threadIdx.x;
@@ -689,7 +689,7 @@ __global__ void updateBlockColumn2(double* dev_A, double* dev_V, double* dev_joi
 				for (int i = tid;i < 32 * k;i += 128) {
 					locx = i % 32;
 					locy = i / 32;
-					double tmp = 0;
+					float tmp = 0;
 					for (int j = 0;j < 2 * k;j++) {
 						tmp += sm_A[j * 32 + locx] * sm_G[j * 2 * k + locy];/////////////////////////
 					}
@@ -700,7 +700,7 @@ __global__ void updateBlockColumn2(double* dev_A, double* dev_V, double* dev_joi
 				for (int i = (tid - 128);i < 32 * k;i += 128) {
 					locx = i % 32;
 					locy = i / 32;
-					double tmp = 0;
+					float tmp = 0;
 					for (int j = 0;j < 2 * k;j++) {
 						tmp += sm_A[j * 32 + locx] * sm_G[j * 2 * k + locy + k];
 					}
@@ -740,7 +740,7 @@ __global__ void updateBlockColumn2(double* dev_A, double* dev_V, double* dev_joi
 			for (int i = tid;i < 32 * k;i += 128) {
 				locx = i % 32;
 				locy = i / 32;
-				double tmp = 0;
+				float tmp = 0;
 				for (int j = 0;j < 2 * k;j++) {
 					tmp += sm_V[j * 32 + locx] * sm_G[j * 2 * k + locy];
 				}
@@ -753,7 +753,7 @@ __global__ void updateBlockColumn2(double* dev_A, double* dev_V, double* dev_joi
 			for (int i = (tid - 128);i < 32 * k;i += 128) {
 				locx = i % 32;
 				locy = i / 32;
-				double tmp = 0;
+				float tmp = 0;
 				for (int j = 0;j < 2 * k;j++) {
 					tmp += sm_V[j * 32 + locx] * sm_G[j * 2 * k + locy + k];
 				}
@@ -769,11 +769,11 @@ __global__ void updateBlockColumn2(double* dev_A, double* dev_V, double* dev_joi
 }
 
 // <<< (sliceNum, p, batch), 128 >>>
-__global__ void updateBlockColumn2_4(double *dev_A, double *dev_V, double *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
+__global__ void updateBlockColumn2_4(float *dev_A, float *dev_V, float *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
 {
-	__shared__ double sm_A[128 * 2];
-	__shared__ double sm_V[128 * 2];
-	__shared__ double sm_G[8][8];
+	__shared__ float sm_A[128 * 2];
+	__shared__ float sm_V[128 * 2];
+	__shared__ float sm_G[8][8];
 	__shared__ unsigned index[2];
 	int iter = slice / 32;
 	int tid = threadIdx.x;
@@ -792,10 +792,10 @@ __global__ void updateBlockColumn2_4(double *dev_A, double *dev_V, double *dev_j
 	}
 	__syncthreads();
 
-	double Avalue1 = 0.0;
-	double Avalue2 = 0.0;
-	double Ivalue1 = 0.0;
-	double Ivalue2 = 0.0;
+	float Avalue1 = 0.0;
+	float Avalue2 = 0.0;
+	float Ivalue1 = 0.0;
+	float Ivalue2 = 0.0;
 
 	for (int t = 0; t < iter; t++)
 	{
@@ -849,11 +849,11 @@ __global__ void updateBlockColumn2_4(double *dev_A, double *dev_V, double *dev_j
 }
 
 // <<<(sliceNum, p, batch), 128>>>
-__global__ void updateBlockColumn2_8(double *dev_A, double *dev_V, double *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
+__global__ void updateBlockColumn2_8(float *dev_A, float *dev_V, float *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
 {
-	__shared__ double sm_A[32 * 8 * 2];
-	__shared__ double sm_V[32 * 8 * 2];
-	__shared__ double sm_G[16][16];
+	__shared__ float sm_A[32 * 8 * 2];
+	__shared__ float sm_V[32 * 8 * 2];
+	__shared__ float sm_G[16][16];
 	__shared__ unsigned index[2];
 	int iter = slice / 32;
 	int tid = threadIdx.x;
@@ -872,14 +872,14 @@ __global__ void updateBlockColumn2_8(double *dev_A, double *dev_V, double *dev_j
 	}
 	__syncthreads();
 
-	double Avalue1 = 0.0;
-	double Avalue11 = 0.0;
-	double Avalue2 = 0.0;
-	double Avalue22 = 0.0;
-	double Ivalue1 = 0.0;
-	double Ivalue11 = 0.0;
-	double Ivalue2 = 0.0;
-	double Ivalue22 = 0.0;
+	float Avalue1 = 0.0;
+	float Avalue11 = 0.0;
+	float Avalue2 = 0.0;
+	float Avalue22 = 0.0;
+	float Ivalue1 = 0.0;
+	float Ivalue11 = 0.0;
+	float Ivalue2 = 0.0;
+	float Ivalue22 = 0.0;
 
 	for (int t = 0; t < iter; t++)
 	{
@@ -950,11 +950,11 @@ __global__ void updateBlockColumn2_8(double *dev_A, double *dev_V, double *dev_j
 }
 
 // used when height == 16 TODO: debug
-__global__ void updateBlockColumn2_8_plus(double *dev_A, double *dev_V, double *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
+__global__ void updateBlockColumn2_8_plus(float *dev_A, float *dev_V, float *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
 {
-	__shared__ double sm_A[32 * 8 * 2];
-	__shared__ double sm_V[32 * 8 * 2];
-	__shared__ double sm_G[16][16];
+	__shared__ float sm_A[32 * 8 * 2];
+	__shared__ float sm_V[32 * 8 * 2];
+	__shared__ float sm_G[16][16];
 	__shared__ unsigned index[2];
 	int iter = slice / 32;
 	int tid = threadIdx.x;
@@ -973,14 +973,14 @@ __global__ void updateBlockColumn2_8_plus(double *dev_A, double *dev_V, double *
 	}
 	__syncthreads();
 
-	double Avalue1 = 0.0;
-	double Avalue11 = 0.0;
-	double Avalue2 = 0.0;
-	double Avalue22 = 0.0;
-	double Ivalue1 = 0.0;
-	double Ivalue11 = 0.0;
-	double Ivalue2 = 0.0;
-	double Ivalue22 = 0.0;
+	float Avalue1 = 0.0;
+	float Avalue11 = 0.0;
+	float Avalue2 = 0.0;
+	float Avalue22 = 0.0;
+	float Ivalue1 = 0.0;
+	float Ivalue11 = 0.0;
+	float Ivalue2 = 0.0;
+	float Ivalue22 = 0.0;
 
 	if(iter==0) 
 		iter = 1;
@@ -1066,11 +1066,11 @@ __global__ void updateBlockColumn2_8_plus(double *dev_A, double *dev_V, double *
 }
 
 // <<< (sliceNum, p, batch), 256 >>>
-__global__ void updateBlockColumn2_16(double *dev_A, double *dev_V, double *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
+__global__ void updateBlockColumn2_16(float *dev_A, float *dev_V, float *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
 {
-	__shared__ double sm_A[32 * 16 * 2];	// 1024
-	__shared__ double sm_V[32 * 16 * 2];	// 1024
-	__shared__ double sm_G[32][32];			// 1024
+	__shared__ float sm_A[32 * 16 * 2];	// 1024
+	__shared__ float sm_V[32 * 16 * 2];	// 1024
+	__shared__ float sm_G[32][32];			// 1024
 	__shared__ unsigned index[2];
 	int iter = slice / 32;
 	int tid = threadIdx.x;	// 0~255
@@ -1088,14 +1088,14 @@ __global__ void updateBlockColumn2_16(double *dev_A, double *dev_V, double *dev_
 	}
 	__syncthreads();
 
-	double Avalue1 = 0.0;
-	double Avalue11 = 0.0;
-	double Avalue2 = 0.0;
-	double Avalue22 = 0.0;
-	double Ivalue1 = 0.0;
-	double Ivalue11 = 0.0;
-	double Ivalue2 = 0.0;
-	double Ivalue22 = 0.0;
+	float Avalue1 = 0.0;
+	float Avalue11 = 0.0;
+	float Avalue2 = 0.0;
+	float Avalue22 = 0.0;
+	float Ivalue1 = 0.0;
+	float Ivalue11 = 0.0;
+	float Ivalue2 = 0.0;
+	float Ivalue22 = 0.0;
 	
 	for (int t = 0; t < iter; t++)
 	{
@@ -1167,11 +1167,11 @@ __global__ void updateBlockColumn2_16(double *dev_A, double *dev_V, double *dev_
 }
 
 // <<< (sliceNum, p, batch), 256 >>>
-__global__ void updateBlockColumn2_24(double *dev_A, double *dev_V, double *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
+__global__ void updateBlockColumn2_24(float *dev_A, float *dev_V, float *dev_jointG, int *dev_pairsOfEVD, int p, int q, int height, int width, int k, int slice)
 {
-	__shared__ double sm_A[32 * 24 * 2];
-	__shared__ double sm_V[32 * 24 * 2];
-	__shared__ double sm_G[48][48];
+	__shared__ float sm_A[32 * 24 * 2];
+	__shared__ float sm_V[32 * 24 * 2];
+	__shared__ float sm_G[48][48];
 	__shared__ unsigned index[2];
 	int iter = slice / 32;
 	int tid = threadIdx.x;
@@ -1190,18 +1190,18 @@ __global__ void updateBlockColumn2_24(double *dev_A, double *dev_V, double *dev_
 	}
 	__syncthreads();
 
-	double Avalue11 = 0.0;
-	double Avalue12 = 0.0;
-	double Avalue13 = 0.0;
-	double Avalue21 = 0.0;
-	double Avalue22 = 0.0;
-	double Avalue23 = 0.0;
-	double Ivalue11 = 0.0;
-	double Ivalue12 = 0.0;
-	double Ivalue13 = 0.0;
-	double Ivalue21 = 0.0;
-	double Ivalue22 = 0.0;
-	double Ivalue23 = 0.0;
+	float Avalue11 = 0.0;
+	float Avalue12 = 0.0;
+	float Avalue13 = 0.0;
+	float Avalue21 = 0.0;
+	float Avalue22 = 0.0;
+	float Avalue23 = 0.0;
+	float Ivalue11 = 0.0;
+	float Ivalue12 = 0.0;
+	float Ivalue13 = 0.0;
+	float Ivalue21 = 0.0;
+	float Ivalue22 = 0.0;
+	float Ivalue23 = 0.0;
 
 	for (int t = 0; t < iter; t++)
 	{
@@ -1294,9 +1294,9 @@ __global__ void updateBlockColumn2_24(double *dev_A, double *dev_V, double *dev_
 
 // general update kernel
 // <<<(p, batch), 64>>> min w=8, max w=128, and w has 8 as its factor (w/8=0)
-__global__ void update_AV(double *dev_A, double *dev_V, int *dev_pairsOfEVD, int p, int height, int width, int k, double *dev_jointG){
-	__shared__ double sm_A[8][128];
-	__shared__ double sm_Jacobi[128][8];	// transformation of dev_jointG
+__global__ void update_AV(float *dev_A, float *dev_V, int *dev_pairsOfEVD, int p, int height, int width, int k, float *dev_jointG){
+	__shared__ float sm_A[8][128];
+	__shared__ float sm_Jacobi[128][8];	// transformation of dev_jointG
 	__shared__ unsigned index[2];
 
 	int tid = threadIdx.x;		// 0~255
@@ -1312,7 +1312,7 @@ __global__ void update_AV(double *dev_A, double *dev_V, int *dev_pairsOfEVD, int
 
 	__syncthreads();
 	
-	double result;
+	float result;
 	for(int step = 0; step < height; step += 8){
 
 		for(int i = locy; i < 8; i += stride_y){
@@ -1358,12 +1358,12 @@ __global__ void update_AV(double *dev_A, double *dev_V, int *dev_pairsOfEVD, int
 }
 
 // k=1
-__global__ void myevd_batched(double* dev_jointG, int* dev_roundRobin, int p, int k) {
-	__shared__ double shared_G[32][32];
+__global__ void myevd_batched(float* dev_jointG, int* dev_roundRobin, int p, int k) {
+	__shared__ float shared_G[32][32];
 	__shared__ int shared_roundRobin[31][32];
 	__shared__ int step;
-	__shared__ double shared_V[32][32];
-	__shared__ double shared_operators[2][32];
+	__shared__ float shared_V[32][32];
+	__shared__ float shared_operators[2][32];
 	__shared__ int shared_pairs[2][32];
 	shared_G[threadIdx.x][threadIdx.y] = dev_jointG[blockIdx.y * 2 * k * 2 * k*p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x];
 
@@ -1381,7 +1381,7 @@ __global__ void myevd_batched(double* dev_jointG, int* dev_roundRobin, int p, in
 	}
 	__syncthreads();
 	int index1 = 0, index2 = 0;
-	double vi, temp;
+	float vi, temp;
 	while (step < (2 * k - 1)) {
 		if (threadIdx.y == 0) {
 			if (threadIdx.x < k) {
@@ -1393,14 +1393,14 @@ __global__ void myevd_batched(double* dev_jointG, int* dev_roundRobin, int p, in
 				shared_pairs[1][index2] = index2;
 
 				if (shared_G[index1][index2] != 0) {
-					double tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
-					double signTao;
+					float tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
+					float signTao;
 					if (tao > 0) signTao = 1;
 					if (tao == 0) signTao = 0;
 					if (tao < 0) signTao = -1;
-					double tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-					double cos = 1 / sqrt(1 + tan * tan);
-					double sin = tan * cos;
+					float tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+					float cos = 1 / sqrtf(1 + tan * tan);
+					float sin = tan * cos;
 					shared_operators[0][index1] = cos;
 					shared_operators[1][index1] = sin;
 					shared_operators[0][index2] = -sin;
@@ -1438,13 +1438,13 @@ __global__ void myevd_batched(double* dev_jointG, int* dev_roundRobin, int p, in
 	dev_jointG[blockIdx.y * 2 * k * 2 * k*p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x] = shared_V[threadIdx.x][threadIdx.y];
 }
 
-__global__ void myevd_batched_4(double *dev_jointG, int *dev_roundRobin, int p, int k)
+__global__ void myevd_batched_4(float *dev_jointG, int *dev_roundRobin, int p, int k)
 {
-	__shared__ double shared_G[8][8];
+	__shared__ float shared_G[8][8];
 	__shared__ int shared_roundRobin[7][8];
 	__shared__ int step;
-	__shared__ double shared_V[8][8];
-	__shared__ double shared_operators[2][8];
+	__shared__ float shared_V[8][8];
+	__shared__ float shared_operators[2][8];
 	__shared__ int shared_pairs[2][8];
 
 	shared_G[threadIdx.x][threadIdx.y] = dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x];
@@ -1468,7 +1468,7 @@ __global__ void myevd_batched_4(double *dev_jointG, int *dev_roundRobin, int p, 
 
 	__syncthreads();
 	int index1 = 0, index2 = 0;
-	double vi, temp;
+	float vi, temp;
 	while (step < (2 * k - 1))
 	{
 		if (threadIdx.y == 0)
@@ -1484,17 +1484,17 @@ __global__ void myevd_batched_4(double *dev_jointG, int *dev_roundRobin, int p, 
 
 				if (shared_G[index1][index2] != 0)
 				{
-					double tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
-					double signTao;
+					float tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
+					float signTao;
 					if (tao > 0)
 						signTao = 1;
 					if (tao == 0)
 						signTao = 1;	// shouldn't eq to 0
 					if (tao < 0)
 						signTao = -1;
-					double tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-					double cos = 1 / sqrt(1 + tan * tan);
-					double sin = tan * cos;
+					float tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+					float cos = 1 / sqrtf(1 + tan * tan);
+					float sin = tan * cos;
 					shared_operators[0][index1] = cos;
 					shared_operators[1][index1] = sin;
 					shared_operators[0][index2] = -sin;
@@ -1533,13 +1533,13 @@ __global__ void myevd_batched_4(double *dev_jointG, int *dev_roundRobin, int p, 
 	dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x] = shared_V[threadIdx.x][threadIdx.y];
 }
 
-__global__ void myevd_batched_8(double *dev_jointG, int *dev_roundRobin, int p, int k)
+__global__ void myevd_batched_8(float *dev_jointG, int *dev_roundRobin, int p, int k)
 {
-	__shared__ double shared_G[16][16];
+	__shared__ float shared_G[16][16];
 	__shared__ int shared_roundRobin[15][16];
 	__shared__ int step;
-	__shared__ double shared_V[16][16];
-	__shared__ double shared_operators[2][16];
+	__shared__ float shared_V[16][16];
+	__shared__ float shared_operators[2][16];
 	__shared__ int shared_pairs[2][16];
 	shared_G[threadIdx.x][threadIdx.y] = dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x];
 
@@ -1561,7 +1561,7 @@ __global__ void myevd_batched_8(double *dev_jointG, int *dev_roundRobin, int p, 
 	}
 	__syncthreads();
 	int index1 = 0, index2 = 0;
-	double vi, temp;
+	float vi, temp;
 	while (step < (2 * k - 1))
 	{
 		if (threadIdx.y == 0)
@@ -1577,17 +1577,17 @@ __global__ void myevd_batched_8(double *dev_jointG, int *dev_roundRobin, int p, 
 
 				if (shared_G[index1][index2] != 0)
 				{
-					double tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
-					double signTao;
+					float tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
+					float signTao;
 					if (tao > 0)
 						signTao = 1;
 					if (tao == 0)
 						signTao = 1;	// shouldn't eq to 0
 					if (tao < 0)
 						signTao = -1;
-					double tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-					double cos = 1 / sqrt(1 + tan * tan);
-					double sin = tan * cos;
+					float tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+					float cos = 1 / sqrtf(1 + tan * tan);
+					float sin = tan * cos;
 					shared_operators[0][index1] = cos;
 					shared_operators[1][index1] = sin;
 					shared_operators[0][index2] = -sin;
@@ -1626,15 +1626,15 @@ __global__ void myevd_batched_8(double *dev_jointG, int *dev_roundRobin, int p, 
 	dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x] = shared_V[threadIdx.x][threadIdx.y];
 }
 
-__global__ void muti_evd_batched_8(double *dev_jointG, int *dev_roundRobin, int p, int k, int max_s = 3)
+__global__ void muti_evd_batched_8(float *dev_jointG, int *dev_roundRobin, int p, int k, int max_s = 3)
 {
-	__shared__ double shared_G[16][16];
+	__shared__ float shared_G[16][16];
 	__shared__ int shared_roundRobin[15][16];
 	__shared__ int step;
 	__shared__ int test;
 	__shared__ int converge_tag[16];
-	__shared__ double shared_V[16][16];
-	__shared__ double shared_operators[2][16];
+	__shared__ float shared_V[16][16];
+	__shared__ float shared_operators[2][16];
 	__shared__ int shared_pairs[2][16];
 	shared_G[threadIdx.x][threadIdx.y] = dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x];
 
@@ -1657,7 +1657,7 @@ __global__ void muti_evd_batched_8(double *dev_jointG, int *dev_roundRobin, int 
 	}
 	__syncthreads();
 	int index1 = 0, index2 = 0;
-	double vi, temp;
+	float vi, temp;
 
 	while (test>0)
 	{	
@@ -1683,17 +1683,17 @@ __global__ void muti_evd_batched_8(double *dev_jointG, int *dev_roundRobin, int 
 
 					if (shared_G[index1][index2] != 0)
 					{
-						double tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
-						double signTao;
+						float tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
+						float signTao;
 						if (tao > 0)
 							signTao = 1;
 						if (tao == 0)
 							signTao = 1;	// shouldn't eq to 0
 						if (tao < 0)
 							signTao = -1;
-						double tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-						double cos = 1 / sqrt(1 + tan * tan);
-						double sin = tan * cos;
+						float tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+						float cos = 1 / sqrtf(1 + tan * tan);
+						float sin = tan * cos;
 						shared_operators[0][index1] = cos;
 						shared_operators[1][index1] = sin;
 						shared_operators[0][index2] = -sin;
@@ -1754,12 +1754,12 @@ __global__ void muti_evd_batched_8(double *dev_jointG, int *dev_roundRobin, int 
 	dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x] = shared_V[threadIdx.x][threadIdx.y];
 }
 
-__global__ void myevd_batched_16(double *dev_jointG, int *dev_roundRobin, int p, int k)
+__global__ void myevd_batched_16(float *dev_jointG, int *dev_roundRobin, int p, int k)
 {
-	__shared__ double shared_G[32][32];
+	__shared__ float shared_G[32][32];
 	__shared__ int shared_roundRobin[31][32];
-	__shared__ double shared_V[32][32];
-	__shared__ double shared_operators[2][32];
+	__shared__ float shared_V[32][32];
+	__shared__ float shared_operators[2][32];
 	__shared__ int shared_pairs[2][32];
 	__shared__ int step;
 	
@@ -1778,7 +1778,7 @@ __global__ void myevd_batched_16(double *dev_jointG, int *dev_roundRobin, int p,
 
 	__syncthreads();
 	int index1 = 0, index2 = 0;
-	double vi, temp;
+	float vi, temp;
 	while (step < (2 * k - 1))
 	{
 		if (threadIdx.y == 0)
@@ -1795,17 +1795,17 @@ __global__ void myevd_batched_16(double *dev_jointG, int *dev_roundRobin, int p,
 
 				if (shared_G[index1][index2] != 0)
 				{
-					double tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
-					double signTao;
+					float tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
+					float signTao;
 					if (tao > 0)
 						signTao = 1;
 					if (tao == 0)
 						signTao = 0;	// shouldn't eq to 0
 					if (tao < 0)
 						signTao = -1;
-					double tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-					double cos = 1 / sqrt(1 + tan * tan);
-					double sin = tan * cos;
+					float tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+					float cos = 1 / sqrtf(1 + tan * tan);
+					float sin = tan * cos;
 					shared_operators[0][index1] = cos;
 					shared_operators[1][index1] = sin;
 					shared_operators[0][index2] = -sin;
@@ -1846,12 +1846,12 @@ __global__ void myevd_batched_16(double *dev_jointG, int *dev_roundRobin, int p,
 	__syncthreads();
 }
 
-__global__ void muti_evd_batched_16(double *dev_jointG, int *dev_roundRobin, int p, int k, int max_s = 4)
+__global__ void muti_evd_batched_16(float *dev_jointG, int *dev_roundRobin, int p, int k, int max_s = 4)
 {
-	__shared__ double shared_G[32][32];
+	__shared__ float shared_G[32][32];
 	__shared__ int shared_roundRobin[31][32];
-	__shared__ double shared_V[32][32];
-	__shared__ double shared_operators[2][32];
+	__shared__ float shared_V[32][32];
+	__shared__ float shared_operators[2][32];
 	__shared__ int shared_pairs[2][32];
 
 	__shared__ int converge_tag[32];
@@ -1874,7 +1874,7 @@ __global__ void muti_evd_batched_16(double *dev_jointG, int *dev_roundRobin, int
 
 	__syncthreads();
 	int index1 = 0, index2 = 0;
-	double vi, temp;
+	float vi, temp;
 	
 	while (test>0)
 	{
@@ -1900,17 +1900,17 @@ __global__ void muti_evd_batched_16(double *dev_jointG, int *dev_roundRobin, int
 
 					if (shared_G[index1][index2] != 0)
 					{
-						double tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
-						double signTao;
+						float tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
+						float signTao;
 						if (tao > 0)
 							signTao = 1;
 						if (tao == 0)
 							signTao = 1;	// shouldn't eq to 0
 						if (tao < 0)
 							signTao = -1;
-						double tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-						double cos = 1 / sqrt(1 + tan * tan);
-						double sin = tan * cos;
+						float tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+						float cos = 1 / sqrtf(1 + tan * tan);
+						float sin = tan * cos;
 						shared_operators[0][index1] = cos;
 						shared_operators[1][index1] = sin;
 						shared_operators[0][index2] = -sin;
@@ -1973,10 +1973,10 @@ __global__ void muti_evd_batched_16(double *dev_jointG, int *dev_roundRobin, int
 	dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + threadIdx.y * 2 * k + threadIdx.x] = shared_V[threadIdx.x][threadIdx.y];
 }
 
-__global__ void mysvd_batched_even(double *dev_A, int height0, int width0, double* dev_SigmaU, double *dev_V, int *dev_roundRobin)
+__global__ void mysvd_batched_even(float *dev_A, int height0, int width0, float* dev_SigmaU, float *dev_V, int *dev_roundRobin)
 {
-	__shared__ double sm_A[48][48];
-	__shared__ double sm_V[48][48];
+	__shared__ float sm_A[48][48];
+	__shared__ float sm_V[48][48];
 	__shared__ int sm_roundRobin[47 * 48];
 	__shared__ int sm_sign[24];
 	__shared__ int ifConverged; 
@@ -2003,19 +2003,19 @@ __global__ void mysvd_batched_even(double *dev_A, int height0, int width0, doubl
 	
 	__syncthreads();
 
-	double ai0 = 0, ai1 = 0, ai2 = 0;
-	double aj0 = 0, aj1 = 0, aj2 = 0;
-	double aiai_ajaj = 0;
-	double aiaj = 0;
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float ai0 = 0, ai1 = 0, ai2 = 0;
+	float aj0 = 0, aj1 = 0, aj2 = 0;
+	float aiai_ajaj = 0;
+	float aiaj = 0;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = 8;
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	int test = 1;
 	// while (test > 0)
 	while (ifConverged > 0)
@@ -2079,8 +2079,8 @@ __global__ void mysvd_batched_even(double *dev_A, int height0, int width0, doubl
 					signTao = 0;
 				if (tao < 0)
 					signTao = -1;
-				tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-				cos = 1 / sqrt(1 + tan * tan);
+				tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+				cos = 1 / sqrtf(1 + tan * tan);
 				sin = tan * cos;
 				//update A
 				sm_A[indexi][laneid] = ai0 * cos + aj0 * sin;
@@ -2126,7 +2126,7 @@ __global__ void mysvd_batched_even(double *dev_A, int height0, int width0, doubl
 
 		if (laneid == 0)
 		{
-			if (fabs(aiaj) < PRECISION)
+			if (fabsf(aiaj) < PRECISION)
 				sm_sign[warpid] = 0;
 			else
 				sm_sign[warpid] = 1;
@@ -2146,7 +2146,7 @@ __global__ void mysvd_batched_even(double *dev_A, int height0, int width0, doubl
 	__syncthreads();
 
 	// get sigma * U
-	double aii0 = 0, aii1 = 0, aii2 = 0;
+	float aii0 = 0, aii1 = 0, aii2 = 0;
 	if (laneid < height0)
 		aii0 = sm_A[warpid][laneid];
 	if ((laneid + 16) < height0)
@@ -2177,10 +2177,10 @@ __global__ void mysvd_batched_even(double *dev_A, int height0, int width0, doubl
 	__syncthreads();
 }
 
-__global__ void mysvd_batched_even1(double *dev_A, int height0, int width0, double* dev_U, double *dev_V, int *dev_roundRobin)
+__global__ void mysvd_batched_even1(float *dev_A, int height0, int width0, float* dev_U, float *dev_V, int *dev_roundRobin)
 {
-	__shared__ double sm_A[48][48];
-	__shared__ double sm_V[48][48];
+	__shared__ float sm_A[48][48];
+	__shared__ float sm_V[48][48];
 	__shared__ int sm_roundRobin[47 * 48];
 	__shared__ int sm_sign[24];
 	__shared__ int ifConverged; 
@@ -2207,19 +2207,19 @@ __global__ void mysvd_batched_even1(double *dev_A, int height0, int width0, doub
 	}
 	__syncthreads();
 
-	double ai0 = 0, ai1 = 0, ai2 = 0;
-	double aj0 = 0, aj1 = 0, aj2 = 0;
-	double aiai_ajaj = 0;
-	double aiaj = 0;
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float ai0 = 0, ai1 = 0, ai2 = 0;
+	float aj0 = 0, aj1 = 0, aj2 = 0;
+	float aiai_ajaj = 0;
+	float aiaj = 0;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = 8;
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	int test = 10;
 	// while (test > 0)
 	while (ifConverged > 0)
@@ -2274,7 +2274,7 @@ __global__ void mysvd_batched_even1(double *dev_A, int height0, int width0, doub
 			}
 			if (aiaj != 0)
 			{
-				// if(tid==0)	printf("aiaj:%lf\n",aiaj);
+				// if(tid==0)	printf("aiaj:%f\n",aiaj);
 				
 				tao = aiai_ajaj / (2 * aiaj);
 				if (tao > 0)
@@ -2283,8 +2283,8 @@ __global__ void mysvd_batched_even1(double *dev_A, int height0, int width0, doub
 					signTao = 0;
 				if (tao < 0)
 					signTao = -1;
-				tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-				cos = 1 / sqrt(1 + tan * tan);
+				tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+				cos = 1 / sqrtf(1 + tan * tan);
 				sin = tan * cos;
 				//update A
 				sm_A[indexi][laneid] = ai0 * cos + aj0 * sin;
@@ -2327,10 +2327,10 @@ __global__ void mysvd_batched_even1(double *dev_A, int height0, int width0, doub
 			__syncthreads();
 			iter++;			
 		}
-		// if(tid == 0) printf("_aiaj:%lf\n", aiaj);
+		// if(tid == 0) printf("_aiaj:%f\n", aiaj);
 		if (laneid == 0)
 		{
-			if (fabs(aiaj) < PRECISION)
+			if (fabsf(aiaj) < PRECISION)
 				sm_sign[warpid] = 0;
 			else
 				sm_sign[warpid] = 1;
@@ -2371,13 +2371,13 @@ __global__ void mysvd_batched_even1(double *dev_A, int height0, int width0, doub
 
 // TODO: fix converge exit, now have to rely on 'test=10'(max sweeps)
 // <<<batch, blockDim = min(size/4 * size/4, 1024)>>> max k=64 w=h
-__global__ void mysvd_batched_even_gm_plus(double *dev_G, int size, int *dev_roundRobin, double* gm_V){
+__global__ void mysvd_batched_even_gm_plus(float *dev_G, int size, int *dev_roundRobin, float* gm_V){
 	__shared__ int sm_sign[64];	// size/2 <= 64, 每个sign表示某两行正交与否
 	int bid = blockIdx.x;
 	int tid = threadIdx.x;
 
 	// if(tid==0 && bid==0)
-	// 	printf("-- g1:%lf\n", dev_G[16]);
+	// 	printf("-- g1:%f\n", dev_G[16]);
 
 	int warpsize = size / 4;	// 每行在时间上分出4块，让一个warp的线程依次做累加，再多的话寄存器不够 24
 	int warpnum = blockDim.x / warpsize;	// 576/24=24
@@ -2395,22 +2395,22 @@ __global__ void mysvd_batched_even_gm_plus(double *dev_G, int size, int *dev_rou
 
 	__syncthreads();
 
-	double temp_ai[4];	// 将gm_A中的数据取出暂存到寄存器中
-	double temp_aj[4];
+	float temp_ai[4];	// 将gm_A中的数据取出暂存到寄存器中
+	float temp_aj[4];
 
-	__shared__ double my_aiaj[1024];	// threads < 1024
-	__shared__ double my_aiai_ajaj[1024];
-	__shared__ double sum_aiaj[64];	// k<=64
+	__shared__ float my_aiaj[1024];	// threads < 1024
+	__shared__ float my_aiai_ajaj[1024];
+	__shared__ float sum_aiaj[64];	// k<=64
 	
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = warpsize/2;		// 12
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	int q=0, k=0;
 	int test = 9;
 	while (ifConverged > 0 && test > 0)
@@ -2470,12 +2470,12 @@ __global__ void mysvd_batched_even_gm_plus(double *dev_G, int size, int *dev_rou
 						signTao = 1;
 					if (tao < 0)
 						signTao = -1;
-					tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-					cos = 1 / sqrt(1 + tan * tan);
+					tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+					cos = 1 / sqrtf(1 + tan * tan);
 					sin = tan * cos;
 					
 					// if(tid==0 && bid==0)
-					// 	printf("-- g1:%lf\n", dev_G[16]);
+					// 	printf("-- g1:%f\n", dev_G[16]);
 
 					// update A
 					for(k=0; k<4; k++)
@@ -2489,7 +2489,7 @@ __global__ void mysvd_batched_even_gm_plus(double *dev_G, int size, int *dev_rou
 					}		
 					
 					// if(tid==0 && bid==0)
-					// 	printf("g1:%lf\n", dev_G[16]);
+					// 	printf("g1:%f\n", dev_G[16]);
 
 					// update V 
 					for(k=0; k<4; k++)
@@ -2518,12 +2518,12 @@ __global__ void mysvd_batched_even_gm_plus(double *dev_G, int size, int *dev_rou
 		
 		if (laneid == 0 && warpid < size)
 		{
-			if (fabs(sum_aiaj[warpid]) < PRECISION)
+			if (fabsf(sum_aiaj[warpid]) < PRECISION)
 				sm_sign[warpid] = 0;
 			else
 				sm_sign[warpid] = 1;
 
-			if (fabs(sum_aiaj[warpid + warpnum]) < PRECISION)
+			if (fabsf(sum_aiaj[warpid + warpnum]) < PRECISION)
 				sm_sign[warpid + warpnum] = 0;
 			else
 				sm_sign[warpid + warpnum] = 1;
@@ -2545,13 +2545,13 @@ __global__ void mysvd_batched_even_gm_plus(double *dev_G, int size, int *dev_rou
 
 //dim3 dimGrid9(p, batch, 1);
 //dim3 dimBlock9(k, k, 1);
-__global__ void myevd_batched_24(double *dev_jointG, int *dev_roundRobin, int p, int k)
+__global__ void myevd_batched_24(float *dev_jointG, int *dev_roundRobin, int p, int k)
 {
-	__shared__ double shared_G[48][48];
+	__shared__ float shared_G[48][48];
 	__shared__ int shared_roundRobin[47][48];
 	__shared__ int step;
-	__shared__ double shared_V[48][48];
-	__shared__ double shared_operators[2][48];
+	__shared__ float shared_V[48][48];
+	__shared__ float shared_operators[2][48];
 	__shared__ int shared_pairs[2][48];
 
 	//2k*2k
@@ -2588,7 +2588,7 @@ __global__ void myevd_batched_24(double *dev_jointG, int *dev_roundRobin, int p,
 	}
 	__syncthreads();
 	int index1 = 0, index2 = 0;
-	double vi0, temp0, vi1, temp1, vi2, temp2, vi3, temp3;
+	float vi0, temp0, vi1, temp1, vi2, temp2, vi3, temp3;
 	while (step < (2 * k - 1))
 	{
 		if (threadIdx.y == 0)
@@ -2602,17 +2602,17 @@ __global__ void myevd_batched_24(double *dev_jointG, int *dev_roundRobin, int p,
 
 			if (shared_G[index1][index2] != 0)
 			{
-				double tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
-				double signTao;
+				float tao = (shared_G[index1][index1] - shared_G[index2][index2]) / (2 * shared_G[index1][index2]);
+				float signTao;
 				if (tao > 0)
 					signTao = 1;
 				if (tao == 0)
 					signTao = 1;	// shouldn't eq to 0
 				if (tao < 0)
 					signTao = -1;
-				double tan = signTao / ((fabs(tao) + sqrt(1 + tao * tao)));
-				double cos = 1 / sqrt(1 + tan * tan);
-				double sin = tan * cos;
+				float tan = signTao / ((fabsf(tao) + sqrtf(1 + tao * tao)));
+				float cos = 1 / sqrtf(1 + tan * tan);
+				float sin = tan * cos;
 				shared_operators[0][index1] = cos;
 				shared_operators[1][index1] = sin;
 				shared_operators[0][index2] = -sin;
@@ -2678,7 +2678,7 @@ __global__ void myevd_batched_24(double *dev_jointG, int *dev_roundRobin, int p,
 	dev_jointG[blockIdx.y * 2 * k * 2 * k * p + blockIdx.x * 2 * k * 2 * k + (threadIdx.y + k) * 2 * k + threadIdx.x + k] = shared_V[threadIdx.x + k][threadIdx.y + k];
 }
 
-void EVD_(double *dev_jointG, double *dev_A, double *dev_V, int *dev_pairsOfEVD, int p, int q, int height, int width, int *dev_roundRobin, int batch, int k, int slice, int sliceNum, int iter=0)
+void EVD_(float *dev_jointG, float *dev_A, float *dev_V, int *dev_pairsOfEVD, int p, int q, int height, int width, int *dev_roundRobin, int batch, int k, int slice, int sliceNum, int iter=0)
 {
 	if(k == 1){
 		dim3 dimGrid9(p, batch, 1);
@@ -2781,11 +2781,11 @@ __global__ void judgeFunc(unsigned *dev_allpass, unsigned *dev_pass, int length)
 
 //dim3 dimGrid10(2 * p, batch, 1);
 //dim3 dimBlock10(32, k, 1);(dev_A, dev_U, dev_V, dev_V0, height, width, height0, width0, p, q, dev_diag, width0,k);
-__global__ void getUDV(double *dev_A, double *dev_U, double *dev_I, double *dev_V, int height, int width, int height0, int width0, int p, int q, double *dev_diag, int minSideLen, int k)
+__global__ void getUDV(float *dev_A, float *dev_U, float *dev_I, float *dev_V, int height, int width, int height0, int width0, int p, int q, float *dev_diag, int minSideLen, int k)
 {
-	__shared__ double shared_A[32][16];
-	__shared__ double sqrtSum[16];
-	double temp1 = 0;
+	__shared__ float shared_A[32][16];
+	__shared__ float sqrtSum[16];
+	float temp1 = 0;
 	for (int j = 0; j < q; j++)
 	{
 		shared_A[threadIdx.x][threadIdx.y] = dev_A[blockIdx.y * height * width + (blockIdx.x * k + threadIdx.y) * height + j * 32 + threadIdx.x];
@@ -2801,7 +2801,7 @@ __global__ void getUDV(double *dev_A, double *dev_U, double *dev_I, double *dev_
 	}
 	if (threadIdx.y == 0 && threadIdx.x < k)
 	{
-		sqrtSum[threadIdx.x] = sqrt(temp1);
+		sqrtSum[threadIdx.x] = sqrtf(temp1);
 		if ((blockIdx.x * k + threadIdx.x) < width0)
 		{
 			dev_diag[blockIdx.y * minSideLen + blockIdx.x * k + threadIdx.x] = sqrtSum[threadIdx.x];
@@ -2811,7 +2811,7 @@ __global__ void getUDV(double *dev_A, double *dev_U, double *dev_I, double *dev_
 	if (height0 >= width0)
 	{
 		///get U
-		double temp2;
+		float temp2;
 		for (int j = 0; j < q; j++)
 		{
 			shared_A[threadIdx.x][threadIdx.y] = dev_A[blockIdx.y * height * width + (blockIdx.x * k + threadIdx.y) * height + j * 32 + threadIdx.x];
@@ -2844,12 +2844,12 @@ __global__ void getUDV(double *dev_A, double *dev_U, double *dev_I, double *dev_
 
 //1024*1024
 //<<<batch, 1024>>>
-__global__ void get_sigma(double *dev_A, double *dev_diag, int height){
+__global__ void get_sigma(float *dev_A, float *dev_diag, int height){
 
 /* 	// do fnorm
-	__shared__ double all_sum[512];
+	__shared__ float all_sum[512];
 	int tid = threadIdx.x;
-	double sum = 0;
+	float sum = 0;
 	for(int i=0; i<512; i++){
 		sum += dev_A[tid*height + i] * dev_A[tid*height + i];
 	}
@@ -2861,23 +2861,23 @@ __global__ void get_sigma(double *dev_A, double *dev_diag, int height){
 	{
 		for(int i=1;i<512;i++)
 			all_sum[0] += all_sum[i];
-		printf("a fnorm:%lf\n", all_sum[0]);
+		printf("a fnorm:%f\n", all_sum[0]);
 	} */
 
 	int tid=threadIdx.x;
 	int width = blockDim.x;
-	// if(tid==0) printf("a101:%lf\n", dev_A[512*9]);
-	double sum = 0;
-	double temp = 0;
+	// if(tid==0) printf("a101:%f\n", dev_A[512*9]);
+	float sum = 0;
+	float temp = 0;
 	for(int i=0; i<height; i++){
 		temp = dev_A[blockIdx.x * height*width + tid*height + i];
 		sum += temp * temp;
 	}
-	dev_diag[blockIdx.x*width + tid] = sqrt(sum);
+	dev_diag[blockIdx.x*width + tid] = sqrtf(sum);
 }
 
 // <<<1, 1>>>
-__global__ void set_d_AG_array(double* dev_A,  double* dev_G, double** d_Aarray, double** d_Barray, double** d_Garray, int batch, int height, int width){
+__global__ void set_d_AG_array(float* dev_A,  float* dev_G, float** d_Aarray, float** d_Barray, float** d_Garray, int batch, int height, int width){
     for(int i=0; i<batch; i++){
         d_Aarray[i] = &dev_A[i*height*width];
         // d_Barray[i] = &dev_A[i*height*width];
@@ -2888,21 +2888,21 @@ __global__ void set_d_AG_array(double* dev_A,  double* dev_G, double** d_Aarray,
 
 // 必须是方阵
 // max<<<1024, 1024>>>
-__global__ void margin_compute(double* dev_U, double* dev_diag, double* dev_V, double* dev_A, int size, double* dev_margin, double* d_A_=nullptr){
+__global__ void margin_compute(float* dev_U, float* dev_diag, float* dev_V, float* dev_A, int size, float* dev_margin, float* d_A_=nullptr){
 	// U(size*size)*diag(size)
 	int tid = threadIdx.x;
 	int bid = blockIdx.x;
 
-	// if(bid==0 && tid==0) printf("a0:%lf, dev_diag0:%lf\n", dev_A[1], dev_diag[0]);
+	// if(bid==0 && tid==0) printf("a0:%f, dev_diag0:%f\n", dev_A[1], dev_diag[0]);
 
-	__shared__ double shared_U[1024];
-	__shared__ double shared_A[1024];
+	__shared__ float shared_U[1024];
+	__shared__ float shared_A[1024];
 
-	__shared__ double margin[1024];
+	__shared__ float margin[1024];
 	
 	margin[tid] = 0;
 
-	__shared__ double our_diag;
+	__shared__ float our_diag;
 
 	__syncthreads();
 
@@ -2931,13 +2931,13 @@ __global__ void margin_compute(double* dev_U, double* dev_diag, double* dev_V, d
 
 	__syncthreads();
 
-	double temp = margin[tid] - shared_A[tid];
+	float temp = margin[tid] - shared_A[tid];
 	margin[tid] =  temp * temp;
 
 	__syncthreads();
 
 	if(tid == 0){
-		double sum = 0;
+		float sum = 0;
 		for(int i=0; i<size; i++)
 			sum += margin[i];
 		dev_margin[bid] = sum;

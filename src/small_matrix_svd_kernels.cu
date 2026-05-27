@@ -6,10 +6,10 @@ using namespace std;
 
 // <<<1,32>>>
 // <<<batch, 16 * width0/2 >> >
-__global__ void small_svd_even_column(double *dev_A, int height0, int width0, double *dev_U, double *dev_V, double *dev_diag, int *dev_roundRobin)
+__global__ void small_svd_even_column(float *dev_A, int height0, int width0, float *dev_U, float *dev_V, float *dev_diag, int *dev_roundRobin)
 {
-	__shared__ double sm_A[48][48];
-	__shared__ double sm_V[48][48];
+	__shared__ float sm_A[48][48];
+	__shared__ float sm_V[48][48];
 	__shared__ int sm_roundRobin[47 * 48];
 	__shared__ int sm_sign[24];
 	__shared__ int ifConverged;
@@ -39,19 +39,19 @@ __global__ void small_svd_even_column(double *dev_A, int height0, int width0, do
 	}
 	__syncthreads();
 
-	double ai0 = 0, ai1 = 0, ai2 = 0;
-	double aj0 = 0, aj1 = 0, aj2 = 0;
-	double aiai_ajaj = 0;
-	double aiaj = 0;
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float ai0 = 0, ai1 = 0, ai2 = 0;
+	float aj0 = 0, aj1 = 0, aj2 = 0;
+	float aiai_ajaj = 0;
+	float aiaj = 0;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = 8;
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	int test = 10;
 	while (ifConverged > 0 && test>0)
 	{
@@ -172,14 +172,14 @@ __global__ void small_svd_even_column(double *dev_A, int height0, int width0, do
 	}
 	__syncthreads();
 
-	double aii0 = 0, aii1 = 0, aii2 = 0;
+	float aii0 = 0, aii1 = 0, aii2 = 0;
 	if (laneid < height0)
 		aii0 = sm_A[warpid][laneid];
 	if ((laneid + 16) < height0)
 		aii1 = sm_A[warpid][laneid + 16];
 	if ((laneid + 32) < height0)
 		aii2 = sm_A[warpid][laneid + 32];
-	double form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
+	float form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
 	for (s = 8; s > 0; s /= 2)
 	{
 		form += __shfl_xor_sync(-1, form, s);
@@ -236,10 +236,10 @@ __global__ void small_svd_even_column(double *dev_A, int height0, int width0, do
 }
 
 // <<<batch, 16 * (width0 + 1) / 2 >>>
-__global__ void small_svd_odd_column(double *dev_A, int height0, int width0, double *dev_U, double *dev_V, double *dev_diag, int *dev_roundRobin)
+__global__ void small_svd_odd_column(float *dev_A, int height0, int width0, float *dev_U, float *dev_V, float *dev_diag, int *dev_roundRobin)
 {
-	__shared__ double sm_A[48][48];
-	__shared__ double sm_V[48][48];
+	__shared__ float sm_A[48][48];
+	__shared__ float sm_V[48][48];
 	__shared__ int sm_roundRobin[47 * 48];
 	__shared__ int sm_sign[24];
 	__shared__ int ifConverged;
@@ -268,19 +268,19 @@ __global__ void small_svd_odd_column(double *dev_A, int height0, int width0, dou
 	}
 	__syncthreads();
 
-	double ai0 = 0, ai1 = 0, ai2 = 0;
-	double aj0 = 0, aj1 = 0, aj2 = 0;
-	double aiai_ajaj = 0;
-	double aiaj = 0;
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float ai0 = 0, ai1 = 0, ai2 = 0;
+	float aj0 = 0, aj1 = 0, aj2 = 0;
+	float aiai_ajaj = 0;
+	float aiaj = 0;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = 8;
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	while (ifConverged > 0)
 	{
 		iter = 1;
@@ -401,14 +401,14 @@ __global__ void small_svd_odd_column(double *dev_A, int height0, int width0, dou
 	__syncthreads();
 
 	/////////////////////////////new
-	double aii0 = 0, aii1 = 0, aii2 = 0;
+	float aii0 = 0, aii1 = 0, aii2 = 0;
 	if (laneid < height0)
 		aii0 = sm_A[warpid][laneid];
 	if ((laneid + 16) < height0)
 		aii1 = sm_A[warpid][laneid + 16];
 	if ((laneid + 32) < height0)
 		aii2 = sm_A[warpid][laneid + 32];
-	double form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
+	float form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
 	for (s = 8; s > 0; s /= 2)
 	{
 		form += __shfl_xor_sync(-1, form, s);
@@ -468,10 +468,10 @@ __global__ void small_svd_odd_column(double *dev_A, int height0, int width0, dou
 }
 
 // <<<batch, 16 * height0/2 >>>
-__global__ void small_svd_even_column_trans(double *dev_A, int height0, int width0, double *dev_U, double *dev_V, double *dev_diag, int *dev_roundRobin)
+__global__ void small_svd_even_column_trans(float *dev_A, int height0, int width0, float *dev_U, float *dev_V, float *dev_diag, int *dev_roundRobin)
 {
-	__shared__ double sm_A[48][48];
-	__shared__ double sm_V[48][48];
+	__shared__ float sm_A[48][48];
+	__shared__ float sm_V[48][48];
 	__shared__ int sm_roundRobin[47 * 48];
 	__shared__ int sm_sign[24];
 	__shared__ int ifConverged;
@@ -501,19 +501,19 @@ __global__ void small_svd_even_column_trans(double *dev_A, int height0, int widt
 
 	__syncthreads();
 
-	double ai0 = 0, ai1 = 0, ai2 = 0;
-	double aj0 = 0, aj1 = 0, aj2 = 0;
-	double aiai_ajaj = 0;
-	double aiaj = 0;
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float ai0 = 0, ai1 = 0, ai2 = 0;
+	float aj0 = 0, aj1 = 0, aj2 = 0;
+	float aiai_ajaj = 0;
+	float aiaj = 0;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = 8;
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	while (ifConverged > 0)
 	{
 		iter = 1;
@@ -628,14 +628,14 @@ __global__ void small_svd_even_column_trans(double *dev_A, int height0, int widt
 
 	}
 	__syncthreads();
-	double aii0 = 0, aii1 = 0, aii2 = 0;
+	float aii0 = 0, aii1 = 0, aii2 = 0;
 	if (laneid < width0)
 		aii0 = sm_A[warpid][laneid];
 	if ((laneid + 16) < width0)
 		aii1 = sm_A[warpid][laneid + 16];
 	if ((laneid + 32) < width0)
 		aii2 = sm_A[warpid][laneid + 32];
-	double form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
+	float form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
 	for (s = 8; s > 0; s /= 2)
 	{
 		form += __shfl_xor_sync(-1, form, s);
@@ -692,10 +692,10 @@ __global__ void small_svd_even_column_trans(double *dev_A, int height0, int widt
 }
 
 // <<<batch, 16 * (width0 + 1) / 2 >>>
-__global__ void small_svd_odd_column_trans(double *dev_A, int height0, int width0, double *dev_U, double *dev_V, double *dev_diag, int *dev_roundRobin)
+__global__ void small_svd_odd_column_trans(float *dev_A, int height0, int width0, float *dev_U, float *dev_V, float *dev_diag, int *dev_roundRobin)
 {
-	__shared__ double sm_A[48][48];
-	__shared__ double sm_V[48][48];
+	__shared__ float sm_A[48][48];
+	__shared__ float sm_V[48][48];
 	__shared__ int sm_roundRobin[47 * 48];
 	__shared__ int sm_sign[24];
 	__shared__ int ifConverged;
@@ -724,19 +724,19 @@ __global__ void small_svd_odd_column_trans(double *dev_A, int height0, int width
 	}
 	__syncthreads();
 
-	double ai0 = 0, ai1 = 0, ai2 = 0;
-	double aj0 = 0, aj1 = 0, aj2 = 0;
-	double aiai_ajaj = 0;
-	double aiaj = 0;
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float ai0 = 0, ai1 = 0, ai2 = 0;
+	float aj0 = 0, aj1 = 0, aj2 = 0;
+	float aiai_ajaj = 0;
+	float aiaj = 0;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = 8;
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	while (ifConverged > 0)
 	{
 		iter = 1;
@@ -857,14 +857,14 @@ __global__ void small_svd_odd_column_trans(double *dev_A, int height0, int width
 	__syncthreads();
 
 	/////////////////////////////new
-	double aii0 = 0, aii1 = 0, aii2 = 0;
+	float aii0 = 0, aii1 = 0, aii2 = 0;
 	if (laneid < width0)
 		aii0 = sm_A[warpid][laneid];
 	if ((laneid + 16) < width0)
 		aii1 = sm_A[warpid][laneid + 16];
 	if ((laneid + 32) < width0)
 		aii2 = sm_A[warpid][laneid + 32];
-	double form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
+	float form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
 	for (s = 8; s > 0; s /= 2)
 	{
 		form += __shfl_xor_sync(-1, form, s);
@@ -925,10 +925,10 @@ __global__ void small_svd_odd_column_trans(double *dev_A, int height0, int width
 
 // <<<1,32>>>
 // <<<batch, 16>>>
-__global__ void small_svd_even_column_1_warp(double *dev_A, int height0, int width0, double *dev_U, double *dev_V, double *dev_diag, int *dev_roundRobin)
+__global__ void small_svd_even_column_1_warp(float *dev_A, int height0, int width0, float *dev_U, float *dev_V, float *dev_diag, int *dev_roundRobin)
 {
-	__shared__ double sm_A[48][48];
-	__shared__ double sm_V[48][48];
+	__shared__ float sm_A[48][48];
+	__shared__ float sm_V[48][48];
 	__shared__ int sm_roundRobin[47 * 48];
 	__shared__ int sm_sign[24];
 	__shared__ int ifConverged;
@@ -958,19 +958,19 @@ __global__ void small_svd_even_column_1_warp(double *dev_A, int height0, int wid
 	}
 	__syncthreads();
 
-	double ai0 = 0, ai1 = 0, ai2 = 0;
-	double aj0 = 0, aj1 = 0, aj2 = 0;
-	double aiai_ajaj = 0;
-	double aiaj = 0;
-	double vi = 0;
-	double vj = 0;
-	double tan, cos, sin;
+	float ai0 = 0, ai1 = 0, ai2 = 0;
+	float aj0 = 0, aj1 = 0, aj2 = 0;
+	float aiai_ajaj = 0;
+	float aiaj = 0;
+	float vi = 0;
+	float vj = 0;
+	float tan, cos, sin;
 	int indexi = 0;
 	int indexj = 0;
 	int s = 8;
 	int iter = 1;
-	double tao;
-	double signTao;
+	float tao;
+	float signTao;
 	int test = 10;
 	while (ifConverged > 0 && test>0)
 	{
@@ -1100,14 +1100,14 @@ __global__ void small_svd_even_column_1_warp(double *dev_A, int height0, int wid
 	// update U Sig V
 	warpid = threadIdx.x / 16; // equivalent to 0
 	while(warpid < width0/2){
-		double aii0 = 0, aii1 = 0, aii2 = 0;
+		float aii0 = 0, aii1 = 0, aii2 = 0;
 		if (laneid < height0)
 			aii0 = sm_A[warpid][laneid];
 		if ((laneid + 16) < height0)
 			aii1 = sm_A[warpid][laneid + 16];
 		if ((laneid + 32) < height0)
 			aii2 = sm_A[warpid][laneid + 32];
-		double form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
+		float form = aii0 * aii0 + aii1 * aii1 + aii2 * aii2;
 		for (s = 8; s > 0; s /= 2)
 		{
 			form += __shfl_xor_sync(-1, form, s);

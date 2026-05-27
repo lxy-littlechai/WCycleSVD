@@ -4,7 +4,7 @@
 #include <string>
 #include <iostream>
 
-void print_matrix(double* m, int h, int w, std::string path){
+void print_matrix(float* m, int h, int w, std::string path){
     FILE* fp;
     fp = fopen(path.c_str(), "w");
     // fp = fopen(path.c_str(), "a+");
@@ -13,7 +13,7 @@ void print_matrix(double* m, int h, int w, std::string path){
     for(int i=0; i<h; i++){
         for(int j=0; j<w; j++){
             // fprintf(fp, "%e ", m[i * w + j]);
-            fprintf(fp, "%lf ", m[i * w + j]);
+            fprintf(fp, "%f ", m[i * w + j]);
         }
         fprintf(fp, "\n");
     }
@@ -21,7 +21,7 @@ void print_matrix(double* m, int h, int w, std::string path){
     // column major
     // for(int i=0; i<h; i++){
     //     for(int j=0; j<w; j++){
-    //         fprintf(fp, "%lf ", m[j * h + i]);
+    //         fprintf(fp, "%f ", m[j * h + i]);
     //     }
     //     fprintf(fp, "\n");
     // }
@@ -46,9 +46,9 @@ void print_int_matrix(unsigned int* m, int h, int w, std::string path){
 }
 
 // <<<1, size>>>
-__global__ void expand_U(double* dev_U, double* dev_diag, int size){
+__global__ void expand_U(float* dev_U, float* dev_diag, int size){
 	int tid = threadIdx.x;
-	double diag = dev_diag[tid];
+	float diag = dev_diag[tid];
 	for(int i=0; i<size; i++)
         dev_U[tid*size + i] *= diag;
 

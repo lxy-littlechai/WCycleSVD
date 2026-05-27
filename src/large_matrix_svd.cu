@@ -14,15 +14,15 @@
 @param dev_A A matrix, sizes batch * height * width, input
 @param shape int array, {n, h, w}, input
 */
-void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* dev_U0, double* dev_V0, int th=0, int tw=0, double* test_tag=nullptr, double svd_tol = 1e-7)
+void svd_large_matrix(float* dev_A00, int* shape, float* dev_diag0, float* dev_U0, float* dev_V0, int th=0, int tw=0, float* test_tag=nullptr, float svd_tol = 1e-7f)
 {
     // dealwith input parameters
     int batch = shape[0];
     int height0 = shape[1];
     int width0 = shape[2];
 
-    double* dev_A0 = dev_A00;
-    double* temp_A = nullptr;
+    float* dev_A0 = dev_A00;
+    float* temp_A = nullptr;
     int tag = 0;
     // do trans
     int do_trans = 1;
@@ -33,14 +33,14 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
             printf("not support\n");
             return;
         }
-        cudaMalloc((void **)&temp_A, sizeof(double) * height0 * width0 * batch);
+        cudaMalloc((void **)&temp_A, sizeof(float) * height0 * width0 * batch);
         transform<<<batch, 1024>>>(dev_A00, temp_A, height0, width0);
         dev_A0 = temp_A;
         int t = height0;
         height0 = width0;
         width0 = t;
 
-        double* temp_p = dev_V0;
+        float* temp_p = dev_V0;
         dev_V0 = dev_U0;
         dev_U0 = temp_p;
 
@@ -50,7 +50,7 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
     // decide tile shape
     if(tw == 0 || th==0){
         // auto tuning    
-        double thres = 385000;
+        float thres = 385000;
 		int bn[4] = {24,16,8,4 };
 		int t[4]={ 256,256,256,128 };
 		int bm[6] = { 1024,512,256,128,64,32};
@@ -137,52 +137,52 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
     int height = q * slice;
     int sliceNum = q;
     
-    double* dev_A;  // fixed A
-    double* dev_V;
-    double* dev_U;
+    float* dev_A;  // fixed A
+    float* dev_V;
+    float* dev_U;
 	int* dev_roundRobin; 
     
-    double* dev_jointG;
-    double* dev_Aij;
+    float* dev_jointG;
+    float* dev_Aij;
 
-    double* dev_AiAi;   
-    double* dev_AiAj;
-    double* dev_AjAj;
+    float* dev_AiAi;   
+    float* dev_AiAj;
+    float* dev_AjAj;
     int* dev_pairsOfEVD;
     unsigned* host_allpass;
     unsigned* host_pass;
     unsigned* dev_allpass;
     unsigned* dev_pass;
-    double *value;
+    float *value;
     unsigned int *arr1;
     unsigned int *arr2;
     unsigned int *pairs;
-    double *dev_norm;
+    float *dev_norm;
     unsigned int *dev_order;
-    double* host_Fnorm; 
-    double* dev_tempFnorm;
-    double* dev_Fnorm;
-    double* dev_diag;
+    float* host_Fnorm; 
+    float* dev_tempFnorm;
+    float* dev_Fnorm;
+    float* dev_diag;
 #pragma endregion
 
 // memory allocate
 #pragma region
-    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
-    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
+    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
     dev_U = dev_U0;
     dev_diag = dev_diag0;
 
-    // cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-    // cudaMalloc((void **)&dev_V0, sizeof(double) * width0 * width0 * batch);
+    // cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+    // cudaMalloc((void **)&dev_V0, sizeof(float) * width0 * width0 * batch);
 
     cudaMalloc((void **)&dev_roundRobin, sizeof(int) * (2 * k - 1) * 2 * k);
 
-    cudaMalloc((void **)&dev_jointG, sizeof(double) * 2*k * 2*k * p*batch);
-    cudaMalloc((void **)&dev_Aij, sizeof(double) * height * 2*k * p*batch);
+    cudaMalloc((void **)&dev_jointG, sizeof(float) * 2*k * 2*k * p*batch);
+    cudaMalloc((void **)&dev_Aij, sizeof(float) * height * 2*k * p*batch);
 
-    cudaMalloc((void **)&dev_AiAi, sizeof(double) * k * k * sliceNum * p * batch);
-    cudaMalloc((void **)&dev_AiAj, sizeof(double) * k * k * sliceNum * p * batch);
-    cudaMalloc((void **)&dev_AjAj, sizeof(double) * k * k * sliceNum * p * batch);
+    cudaMalloc((void **)&dev_AiAi, sizeof(float) * k * k * sliceNum * p * batch);
+    cudaMalloc((void **)&dev_AiAj, sizeof(float) * k * k * sliceNum * p * batch);
+    cudaMalloc((void **)&dev_AjAj, sizeof(float) * k * k * sliceNum * p * batch);
     cudaMalloc((void **)&dev_pairsOfEVD, sizeof(int) * 2 * p * batch);
 
     host_allpass = (unsigned *)malloc(sizeof(unsigned) * batch);
@@ -190,20 +190,20 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
     cudaMalloc((void **)&dev_allpass, sizeof(unsigned) * batch);
     cudaMalloc((void **)&dev_pass, sizeof(unsigned) * p * batch);
 
-    cudaMalloc((void **)&dev_norm, sizeof(double) * 2 * p * batch);
+    cudaMalloc((void **)&dev_norm, sizeof(float) * 2 * p * batch);
     cudaMalloc((void **)&dev_order, sizeof(unsigned int) * 2 * p * batch);
-    host_Fnorm = (double *)malloc(sizeof(double) * batch);
-    cudaMalloc((void **)&dev_tempFnorm, sizeof(double) * 2 * p * batch);
-    cudaMalloc((void **)&dev_Fnorm, sizeof(double) * batch);
+    host_Fnorm = (float *)malloc(sizeof(float) * batch);
+    cudaMalloc((void **)&dev_tempFnorm, sizeof(float) * 2 * p * batch);
+    cudaMalloc((void **)&dev_Fnorm, sizeof(float) * batch);
 
 #pragma endregion
 
 // preset before svd  
 #pragma region
 
-    cudaMemset(dev_V, 0, sizeof(double) * width * width * batch);
-    cudaMemset(dev_U, 0, sizeof(double) * height0 * height0 * batch);
-    cudaMemset(dev_V0, 0, sizeof(double) * width0 * width0 * batch);
+    cudaMemset(dev_V, 0, sizeof(float) * width * width * batch);
+    cudaMemset(dev_U, 0, sizeof(float) * height0 * height0 * batch);
+    cudaMemset(dev_V0, 0, sizeof(float) * width0 * width0 * batch);
     cudaMemset(dev_pairsOfEVD, 0, sizeof(int) * 2 * p * batch); 
     memset(host_pass, 0, sizeof(unsigned) * p * batch);
     cudaMemset(dev_pass, 0, sizeof(unsigned) * p * batch);
@@ -217,7 +217,7 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
     if(height >= 32)
         generateDev_A<<<dimGrid12, 128>>>(dev_A0, dev_A, dev_V, height0, width0, height, width, p, k, height/32);
     else{
-        cudaMemcpy(dev_A, dev_A0, sizeof(double)* height * width * batch, cudaMemcpyDeviceToDevice);
+        cudaMemcpy(dev_A, dev_A0, sizeof(float)* height * width * batch, cudaMemcpyDeviceToDevice);
         init_dev_V<<<batch, 256>>>(dev_V, width);
     }
     cudaDeviceSynchronize();
@@ -253,17 +253,17 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
     cublasCreate(&handle);
     cublasOperation_t transa = CUBLAS_OP_T;
     cublasOperation_t transb = CUBLAS_OP_N;
-    const double alpha = 1.0;
-    const double beta = 0.0;
+    const float alpha = 1.0f;
+    const float beta = 0.0f;
 
-    double **d_Aij_array = nullptr;
-    double **d_G_array = nullptr;
-    cudaMalloc((void **)&d_Aij_array, sizeof(double*) * p * batch);
-    cudaMalloc((void **)&d_G_array, sizeof(double*) * p * batch);
+    float **d_Aij_array = nullptr;
+    float **d_G_array = nullptr;
+    cudaMalloc((void **)&d_Aij_array, sizeof(float*) * p * batch);
+    cudaMalloc((void **)&d_G_array, sizeof(float*) * p * batch);
     set_d_AG_array<<<1, 1>>>(dev_Aij, dev_jointG, d_Aij_array, d_Aij_array, d_G_array, p*batch, height, 2*k);
 
-    // double* re = (double*)malloc(sizeof(double)*height*width);
-    // cudaMemcpy(re, dev_A, sizeof(double)*height*width, cudaMemcpyDeviceToHost);
+    // float* re = (float*)malloc(sizeof(float)*height*width);
+    // cudaMemcpy(re, dev_A, sizeof(float)*height*width, cudaMemcpyDeviceToHost);
     // print_matrix(re, height, width, "result1.txt");
 
 #pragma endregion
@@ -271,11 +271,11 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
     if(gm_V == NULL){
         // jacobi-rotate matrix in global memory, for test use
         if((test_tag != nullptr && test_tag[0] == 3.5) || k>24)
-            cudaMalloc((void **)&gm_V, sizeof(double) * batch * p * 2*k * 2*k);
+            cudaMalloc((void **)&gm_V, sizeof(float) * batch * p * 2*k * 2*k);
     }
 
     clock_t start, end;
-    double tolerance;
+    float tolerance;
     int maxsweep = 20; int sweep = 0;
     start = clock();
     if(test_tag != nullptr && test_tag[0] == 10.0){
@@ -297,7 +297,7 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
                 match_Aij<<<dimGrid_fG, 256>>>(dev_A, height, width, i, dev_order, dev_pairsOfEVD, dev_Aij, p, k);
                 cudaDeviceSynchronize();
 
-                cublasDgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
+                cublasSgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
                 cudaDeviceSynchronize();
 
                 converge_verify<<<dimGrid_fG, 256>>>(dev_jointG, 2*k, dev_Fnorm, dev_pass, p, k, i);
@@ -316,7 +316,7 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
                 match_Aij<<<dimGrid_fG, 256>>>(dev_A, height, width, i, dev_order, dev_pairsOfEVD, dev_Aij, p, k);
                 cudaDeviceSynchronize();
 
-                cublasDgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
+                cublasSgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
                 cudaDeviceSynchronize();
 
                 converge_verify<<<dimGrid_fG, 256>>>(dev_jointG, 2*k, dev_Fnorm, dev_pass, p, k, i);
@@ -334,7 +334,7 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
                 match_Aij<<<dimGrid_fG, 256>>>(dev_A, height, width, i, dev_order, dev_pairsOfEVD, dev_Aij, p, k);
                 cudaDeviceSynchronize();
 
-                cublasDgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
+                cublasSgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
                 cudaDeviceSynchronize();
 
                 converge_verify<<<dimGrid_fG, 256>>>(dev_jointG, 2*k, dev_Fnorm, dev_pass, p, k, i);
@@ -367,13 +367,13 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
                 cudaDeviceSynchronize();
 
                 clock_t c2 = clock();
-                double gemm_time = (double)(c2 - c1) / CLOCKS_PER_SEC;
+                float gemm_time = (float)(c2 - c1) / CLOCKS_PER_SEC;
 
                 EVD_(dev_jointG, dev_A, dev_V, dev_pairsOfEVD, p, q, height, width, dev_roundRobin, batch, k, slice, sliceNum, sweep); //&1.3
                 cudaDeviceSynchronize();
                 
                 clock_t c3 = clock();
-                double evd_time = (double)(c3 - c2) / CLOCKS_PER_SEC;
+                float evd_time = (float)(c3 - c2) / CLOCKS_PER_SEC;
 
                 test_tag[3] = gemm_time;
                 test_tag[2] = evd_time;     //evd and update time
@@ -396,20 +396,20 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
                 muti_evd_batched_16<<<dimGrid9, dimBlock9>>>(dev_jointG, dev_roundRobin, p, k, 10);
                 cudaDeviceSynchronize();
 
-                // double* re = (double*)malloc(2*k*2*k * sizeof(double));
-                // cudaMemcpy(re, dev_jointG, sizeof(double) * 2*k*2*k, cudaMemcpyDeviceToHost);
+                // float* re = (float*)malloc(2*k*2*k * sizeof(float));
+                // cudaMemcpy(re, dev_jointG, sizeof(float) * 2*k*2*k, cudaMemcpyDeviceToHost);
                 // print_matrix(re, 2*k, 2*k, "re1.txt");
                 // int orth = orth_matrix_verify(re, 2*k);
                 // printf("orth:%d\n", orth);
 
                 clock_t c2 = clock();
-                double evd10_time = (double)(c2 - c1) / CLOCKS_PER_SEC;
+                float evd10_time = (float)(c2 - c1) / CLOCKS_PER_SEC;
 
                 myevd_batched_16<<<dimGrid9, dimBlock9>>>(dev_jointG, dev_roundRobin, p, k);
                 cudaDeviceSynchronize();
                 
                 clock_t c3 = clock();
-                double evd1_time = (double)(c3 - c2) / CLOCKS_PER_SEC;
+                float evd1_time = (float)(c3 - c2) / CLOCKS_PER_SEC;
 
                 test_tag[2] = evd10_time;
                 test_tag[3] = evd1_time;
@@ -453,7 +453,7 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
                     match_Aij<<<dimGrid_fG, 256>>>(dev_A, height, width, i, dev_order, dev_pairsOfEVD, dev_Aij, p, k);
                     cudaDeviceSynchronize();
 
-                    cublasDgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
+                    cublasSgemmBatched(handle, transa, transb, 2*k, 2*k, height, &alpha, d_Aij_array, height, d_Aij_array, height, &beta, d_G_array, 2*k, p*batch);
                     cudaDeviceSynchronize();
 
                     converge_verify<<<dimGrid_fG, 256>>>(dev_jointG, 2*k, dev_Fnorm, dev_pass, p, k, i);
@@ -489,8 +489,8 @@ void svd_large_matrix(double* dev_A00, int* shape, double* dev_diag0, double* de
     cudaDeviceSynchronize();
 
     end = clock();
-    double our_time = (double)(end - start) / CLOCKS_PER_SEC;
-    // printf("sweep:%d, rotate count:%d, time:%lf\n",sweep, sweep*(2*p - 1), our_time);
+    float our_time = (float)(end - start) / CLOCKS_PER_SEC;
+    // printf("sweep:%d, rotate count:%d, time:%f\n",sweep, sweep*(2*p - 1), our_time);
     if(test_tag != nullptr){
         if(test_tag[0] == 4.0){
             test_tag[3] = sweep;

@@ -11,24 +11,24 @@
 using namespace std;
 using namespace std::chrono;
 
-double get_residual(double* host_A, double* dev_U, double* dev_diag, double* dev_V, int size){
-    double* host_U = (double*)malloc(sizeof(double)*size*size);
-    double* host_diag = (double*)malloc(sizeof(double) * size);
-    double* host_V = (double*)malloc(sizeof(double)*size*size);
+float get_residual(float* host_A, float* dev_U, float* dev_diag, float* dev_V, int size){
+    float* host_U = (float*)malloc(sizeof(float)*size*size);
+    float* host_diag = (float*)malloc(sizeof(float) * size);
+    float* host_V = (float*)malloc(sizeof(float)*size*size);
 
-    cudaMemcpy(host_U, dev_U, sizeof(double)* size*size, cudaMemcpyDeviceToHost);
-    cudaMemcpy(host_diag, dev_diag, sizeof(double) * size, cudaMemcpyDeviceToHost);
-    cudaMemcpy(host_V, dev_V, sizeof(double)* size*size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(host_U, dev_U, sizeof(float)* size*size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(host_diag, dev_diag, sizeof(float) * size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(host_V, dev_V, sizeof(float)* size*size, cudaMemcpyDeviceToHost);
     cudaDeviceSynchronize();
 
-    double* host_cA;
-    host_cA = (double*)malloc(sizeof(double) * size * size);
-    memset(host_cA, 0, 512*512*sizeof(double));
+    float* host_cA;
+    host_cA = (float*)malloc(sizeof(float) * size * size);
+    memset(host_cA, 0, 512*512*sizeof(float));
 
     // host_cA = UDV^T
     for (int i = 0; i < size; i++) {
         for (int j = 0; j < size; j++) {
-            double tt = 0;
+            float tt = 0;
             for (int z = 0; z < size; z++) {
                 tt += host_U[z * size + i] * host_diag[z] * host_V[z * size + j];
             }
@@ -37,15 +37,15 @@ double get_residual(double* host_A, double* dev_U, double* dev_diag, double* dev
     }
     
     // get A_Fnorm
-    double A_Fnorm = 0;
+    float A_Fnorm = 0;
     for(int i=0; i<size*size; i++){
         A_Fnorm += host_A[i] * host_A[i];
     }
     A_Fnorm = sqrt(A_Fnorm);
-    // printf("A_fnorm:%lf\n", A_Fnorm);
+    // printf("A_fnorm:%f\n", A_Fnorm);
 
     // residual = || host_cA - A || / || A ||
-    double residual = 0;
+    float residual = 0;
     for(int i=0; i<size*size; i++){
         host_cA[i] -= host_A[i];
         residual += host_cA[i] * host_cA[i];
@@ -55,26 +55,26 @@ double get_residual(double* host_A, double* dev_U, double* dev_diag, double* dev
 }
 
 // TODO: remove this
-double get_residual2(double* dev_diag_base, double* dev_diag, int size){
-    vector<double> host_diag(size);
-    vector<double> host_diag_base(size);
+float get_residual2(float* dev_diag_base, float* dev_diag, int size){
+    vector<float> host_diag(size);
+    vector<float> host_diag_base(size);
 
-    cudaMemcpy(host_diag.data(), dev_diag, sizeof(double) * size, cudaMemcpyDeviceToHost);
-    cudaMemcpy(host_diag_base.data(), dev_diag_base, sizeof(double) * size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(host_diag.data(), dev_diag, sizeof(float) * size, cudaMemcpyDeviceToHost);
+    cudaMemcpy(host_diag_base.data(), dev_diag_base, sizeof(float) * size, cudaMemcpyDeviceToHost);
     cudaDeviceSynchronize();
 
-    sort(host_diag.begin(), host_diag.end(), greater<double>());
-    sort(host_diag_base.begin(), host_diag_base.end(), greater<double>());
+    sort(host_diag.begin(), host_diag.end(), greater<float>());
+    sort(host_diag_base.begin(), host_diag_base.end(), greater<float>());
 
-    double F_norm = 0;
+    float F_norm = 0;
     for(int i=0; i<size; i++){
         F_norm += host_diag_base[i] * host_diag_base[i];
     }
     
     F_norm = sqrt(F_norm);
 
-    double residual = 0;
-    double t = 0;
+    float residual = 0;
+    float t = 0;
     for(int i=0; i<size; i++){
         t = host_diag_base[i] - host_diag[i];
         residual += t * t;
@@ -121,7 +121,7 @@ void test17();
 void test1(){
     int h_array[2] = {32, 32};
     int w_array[2] = {512, 256};
-    double time_result[8];
+    float time_result[8];
     for(int iter1=0; iter1<2; iter1++){
         for(int iter2=0; iter2<2; iter2++){
             int batch = 1;
@@ -130,7 +130,7 @@ void test1(){
             int minmn = height > width ? width : height;
             int shape[3] = {batch, height, width};
             
-            double* host_A = (double*)malloc(sizeof(double) * height * width);
+            float* host_A = (float*)malloc(sizeof(float) * height * width);
             string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
             
             // read in host A
@@ -148,24 +148,24 @@ void test1(){
                 if(iter1 == 1 && i % 32 >= 16)
                     host_A[i] = 0;
                 else
-                    fscanf(A_fp, "%lf", &host_A[i]);
+                    fscanf(A_fp, "%f", &host_A[i]);
             }
             fclose(A_fp);
 
             int th = height;
             int tw = height;
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-            double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+            float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
             test_result[0] = 3.0;
             svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
             time_result[iter1*2+iter2] =  test_result[1];
@@ -190,14 +190,14 @@ void test1(){
 void test2(int iter_in = 0){
     int tw_array[5] = {16, 32, 48, 64, 96};
     int sweeps[5] = {0, 0, 0, 0, 0};
-    double result[5] = {0, 0, 0, 0, 0};
+    float result[5] = {0, 0, 0, 0, 0};
     int batch = 100;
     int height = 1536;
     int width = 1536;
     int minmn = height > width ? width : height;
     int shape[3] = {batch, height, width};
     
-    double* host_A = (double*)malloc(sizeof(double) * height * width);
+    float* host_A = (float*)malloc(sizeof(float) * height * width);
     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
     
     // read in host A
@@ -211,24 +211,24 @@ void test2(int iter_in = 0){
         }
     }
     for(int i=0; i < height*width; i++){
-        fscanf(A_fp, "%lf", &host_A[i]);
+        fscanf(A_fp, "%f", &host_A[i]);
     }
     fclose(A_fp);
 
     int th=32;
     int tw=tw_array[iter_in];
-    double *dev_A;
-    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+    float *dev_A;
+    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
     for(int i=0; i<batch; i++){
-        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
     }
 
-    double *dev_U, *dev_V, *dev_diag;
-    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+    float *dev_U, *dev_V, *dev_diag;
+    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
     test_result[0] = 4.0;
     svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
 
@@ -243,13 +243,13 @@ void test2(int iter_in = 0){
 
     free(host_A);
     // printf result
-    printf("w= %d: sweeps: %d, rotations:%d, svd time:%lf\n", tw_array[iter_in], sweeps[iter_in], 2*(width / tw_array[iter_in])-1, result[iter_in]);
+    printf("w= %d: sweeps: %d, rotations:%d, svd time:%f\n", tw_array[iter_in], sweeps[iter_in], 2*(width / tw_array[iter_in])-1, result[iter_in]);
 }
 
 void test3(){
     int tw_array[4] = {8, 16, 32, 48};
     int th_array[5] = {32, 64, 128, 256, 512};
-    double time_result[20];
+    float time_result[20];
 
     // 256*256
     if(true){
@@ -260,7 +260,7 @@ void test3(){
         int shape[3] = {batch, height, width};
         
         // load A
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
         string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
         
         // read in host A
@@ -274,7 +274,7 @@ void test3(){
             }
         }
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
         fclose(A_fp);
 
@@ -282,18 +282,18 @@ void test3(){
             for(int iter2=0; iter2<4; iter2++){
                 int th=th_array[iter2];
                 int tw=tw_array[iter1];
-                double *dev_A;
-                cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                float *dev_A;
+                cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
                 for(int i=0; i<batch; i++){
-                    cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                    cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                 }
 
-                double *dev_U, *dev_V, *dev_diag;
-                cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                float *dev_U, *dev_V, *dev_diag;
+                cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
                 test_result[0] = 5.0;
                 svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
 
@@ -325,7 +325,7 @@ void test3(){
         int shape[3] = {batch, height, width};
         
         // load A
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
         string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
         
         // read in host A
@@ -339,7 +339,7 @@ void test3(){
             }
         }
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
         fclose(A_fp);
 
@@ -347,18 +347,18 @@ void test3(){
             for(int iter2=0; iter2<5; iter2++){
                 int th=th_array[iter2];
                 int tw=tw_array[iter1];
-                double *dev_A;
-                cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                float *dev_A;
+                cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
                 for(int i=0; i<batch; i++){
-                    cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                    cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                 }
 
-                double *dev_U, *dev_V, *dev_diag;
-                cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                float *dev_U, *dev_V, *dev_diag;
+                cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
                 test_result[0] = 5.0;
                 svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
 
@@ -401,7 +401,7 @@ void test4(){
                     int shape[3] = {batch, height, width};
                     int minmn = height > width ? width : height;
                     
-                    double* host_A = (double*)malloc(sizeof(double) * height * width);
+                    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
                     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";   // in case
                     // read in host A
@@ -416,31 +416,31 @@ void test4(){
                     }
 
                     for(int i=0; i < height*width; i++){
-                        fscanf(A_fp, "%lf", &host_A[i]);
+                        fscanf(A_fp, "%f", &host_A[i]);
                     }
                     fclose(A_fp);
                     
                     // copy to device
-                    double *dev_A;
-                    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                    float *dev_A;
+                    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
 
                     for(int i=0; i<batch; i++){
-                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                     }
 
                     // do svd
-                    double *dev_U, *dev_V, *dev_diag;
-                    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                    float *dev_U, *dev_V, *dev_diag;
+                    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
 
                     test_result[0] = 2.0;
                     
                     svd_samll_matrix(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
                     cusolver_svd_batched(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-                    printf("matrix:%d×%d×%d, speedup over cusolver: %lf/%lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
+                    printf("matrix:%d×%d×%d, speedup over cusolver: %f/%f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
 
                     free(host_A);
                     cudaFree(dev_A);
@@ -460,7 +460,7 @@ void test4(){
                     int shape[3] = {batch, height, width};
                     int minmn = height > width ? width : height;
                     
-                    double* host_A = (double*)malloc(sizeof(double) * height * width);
+                    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
                     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";   // in case
                     // read in host A
@@ -475,32 +475,32 @@ void test4(){
                     }
 
                     for(int i=0; i < height*width; i++){
-                        fscanf(A_fp, "%lf", &host_A[i]);
+                        fscanf(A_fp, "%f", &host_A[i]);
                     }
 
                     fclose(A_fp);
                     
                     // copy to device
-                    double *dev_A;
-                    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                    float *dev_A;
+                    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
                     
 
                     for(int i=0; i<batch; i++){
-                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                     }
 
                     // do svd
-                    double *dev_U, *dev_V, *dev_diag;
-                    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                    float *dev_U, *dev_V, *dev_diag;
+                    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
 
                     test_result[0] = 2.0;
                     svd_samll_matrix(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
                     cusolver_svd_batched(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-                    printf("matrix:%d×%d×%d, speedup over cusolver: %lf/%lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
+                    printf("matrix:%d×%d×%d, speedup over cusolver: %f/%f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
 
                     free(host_A);
                     cudaFree(dev_A);
@@ -519,7 +519,7 @@ void test4(){
                     int shape[3] = {batch, height, width};
                     int minmn = height > width ? width : height;
                     
-                    double* host_A = (double*)malloc(sizeof(double) * height * width);
+                    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
                     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";   // in case
                     // read in host A
@@ -534,32 +534,32 @@ void test4(){
                     }
 
                     for(int i=0; i < height*width; i++){
-                        fscanf(A_fp, "%lf", &host_A[i]);
+                        fscanf(A_fp, "%f", &host_A[i]);
                     }
 
                     fclose(A_fp);
                     
                     // copy to device
-                    double *dev_A;
-                    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                    float *dev_A;
+                    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
                     
 
                     for(int i=0; i<batch; i++){
-                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                     }
 
                     // do svd
-                    double *dev_U, *dev_V, *dev_diag;
-                    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                    float *dev_U, *dev_V, *dev_diag;
+                    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
 
                     test_result[0] = 2.0;
                     svd_samll_matrix(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
                     cusolver_svd_batched(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-                    printf("matrix:%d×%d×%d, speedup over cusolver: %lf/%lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
+                    printf("matrix:%d×%d×%d, speedup over cusolver: %f/%f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
 
                     free(host_A);
                     cudaFree(dev_A);
@@ -587,7 +587,7 @@ void test5(){
             int shape[3] = {batch, height, width};
             int minmn = height > width ? width : height;
             
-            double* host_A = (double*)malloc(sizeof(double) * height * width);
+            float* host_A = (float*)malloc(sizeof(float) * height * width);
 
             string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";   // in case
             // read in host A
@@ -602,33 +602,33 @@ void test5(){
             }
 
             for(int i=0; i < height*width; i++){
-                fscanf(A_fp, "%lf", &host_A[i]);
+                fscanf(A_fp, "%f", &host_A[i]);
             }
 
             fclose(A_fp);
             
             // copy to device
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);      
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);      
 
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
             // do svd
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-            double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+            float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
             test_result[0] = 2.0;
             
             svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
 
             cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
 
-            printf("matrix:%d×%d×%d, speedup over cusolver: %lf/%lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]);
+            printf("matrix:%d×%d×%d, speedup over cusolver: %f/%f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]);
 
             free(host_A);
             cudaFree(dev_A);
@@ -659,7 +659,7 @@ void test6(){
                     int shape[3] = {batch, height, width};
                     int minmn = height > width ? width : height;
                     
-                    double* host_A = (double*)malloc(sizeof(double) * height * width);
+                    float* host_A = (float*)malloc(sizeof(float) * height * width);
                     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
                     
                     // load host A
@@ -674,32 +674,32 @@ void test6(){
                     }
 
                     for(int i=0; i < height*width; i++){
-                        fscanf(A_fp, "%lf", &host_A[i]);
+                        fscanf(A_fp, "%f", &host_A[i]);
                     }
 
                     fclose(A_fp);
                     
                     // copy to device
-                    double *dev_A;
-                    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                    float *dev_A;
+                    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
                     
 
                     for(int i=0; i<batch; i++){
-                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                     }
 
                     // do svd
-                    double *dev_U, *dev_V, *dev_diag;
-                    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                    float *dev_U, *dev_V, *dev_diag;
+                    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
 
                     test_result[0] = 2.0;
                     svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
                     cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-                    printf("matrix:%d×%d×%d, speedup over cusolver: %lf/%lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
+                    printf("matrix:%d×%d×%d, speedup over cusolver: %f/%f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
 
                     free(host_A);
                     cudaFree(dev_A);
@@ -717,7 +717,7 @@ void test6(){
                     int shape[3] = {batch, height, width};
                     int minmn = height > width ? width : height;
                     
-                    double* host_A = (double*)malloc(sizeof(double) * height * width);
+                    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
                     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -733,31 +733,31 @@ void test6(){
                     }
 
                     for(int i=0; i < height*width; i++){
-                        fscanf(A_fp, "%lf", &host_A[i]);
+                        fscanf(A_fp, "%f", &host_A[i]);
                     }
 
                     fclose(A_fp);
                     
                     // copy to device
-                    double *dev_A;
-                    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);                  
+                    float *dev_A;
+                    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);                  
 
                     for(int i=0; i<batch; i++){
-                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                     }
 
                     // do svd
-                    double *dev_U, *dev_V, *dev_diag;
-                    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                    float *dev_U, *dev_V, *dev_diag;
+                    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
 
                     test_result[0] = 2.0;
                     svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
                     cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-                    printf("matrix:%d×%d×%d, speedup over cusolver: %lf/%lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
+                    printf("matrix:%d×%d×%d, speedup over cusolver: %f/%f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
 
                     free(host_A);
                     cudaFree(dev_A);
@@ -776,7 +776,7 @@ void test6(){
                     int shape[3] = {batch, height, width};
                     int minmn = height > width ? width : height;
                     
-                    double* host_A = (double*)malloc(sizeof(double) * height * width);
+                    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
                     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
                     // read in host A
@@ -792,32 +792,32 @@ void test6(){
                     }
 
                     for(int i=0; i < height*width; i++){
-                        fscanf(A_fp, "%lf", &host_A[i]);
+                        fscanf(A_fp, "%f", &host_A[i]);
                     }
 
                     fclose(A_fp);
                     
                     // copy to device
-                    double *dev_A;
-                    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                    float *dev_A;
+                    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
                     
                     for(int i=0; i<batch; i++){
-                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                     }
 
                     // do svd
-                    double *dev_U, *dev_V, *dev_diag;
-                    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                    float *dev_U, *dev_V, *dev_diag;
+                    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
 
                     test_result[0] = 2.0;
                     
                     svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
                     cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-                    printf("matrix:%d×%d×%d, speedup over cusolver: %lf/%lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
+                    printf("matrix:%d×%d×%d, speedup over cusolver: %f/%f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]); 
 
                     free(host_A);
                     cudaFree(dev_A);
@@ -850,7 +850,7 @@ void test7(){
             int shape[3] = {batch, height, width};
             int minmn = height > width ? width : height;
 
-            double* host_A = (double*)malloc(sizeof(double) * height * width);
+            float* host_A = (float*)malloc(sizeof(float) * height * width);
             string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
             
             // load host A
@@ -865,29 +865,29 @@ void test7(){
             }
 
             for(int i=0; i < height*width; i++){
-                fscanf(A_fp, "%lf", &host_A[i]);
+                fscanf(A_fp, "%f", &host_A[i]);
             }
 
             fclose(A_fp);
             
             // copy to device
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
             
 
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
             // do svd
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
             
-            double temp[3] = {1.0, 1.0, 1.0};
-            double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+            float temp[3] = {1.0, 1.0, 1.0};
+            float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
 
             test_result[0] = 0;
             svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
@@ -903,8 +903,8 @@ void test7(){
 
             
             printf("matrix:%d×%d×%d, over no tailoring:\n", batch, height, width);
-            // printf("tailoring on expertise speedup: %lf / %lf = %lf\n", temp[0], temp[1], temp[0]/temp[1]);
-            printf("tailoring on Auto-tuning speedup: %lf / %lf = %lf\n", temp[0], temp[2], temp[0]/temp[2]);
+            // printf("tailoring on expertise speedup: %f / %f = %f\n", temp[0], temp[1], temp[0]/temp[1]);
+            printf("tailoring on Auto-tuning speedup: %f / %f = %f\n", temp[0], temp[2], temp[0]/temp[2]);
             printf("==================================================================\n");
 
             free(host_A);
@@ -932,7 +932,7 @@ void test8(){
 
         printf("matrix:%d×%d×%d\n", batch, height, width);
 
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
 
         string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -948,23 +948,23 @@ void test8(){
         }
 
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
 
         fclose(A_fp);
 
-        double *dev_A;
-        cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+        float *dev_A;
+        cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
         for(int i=0; i<batch; i++){
-            cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+            cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
         }
 
-        double *dev_U, *dev_V, *dev_diag;
-        cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-        cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-        cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+        float *dev_U, *dev_V, *dev_diag;
+        cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+        cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+        cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-        double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+        float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
         test_result[0] = 2.0;
 
         // our svd
@@ -975,11 +975,11 @@ void test8(){
             svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
         }
         
-        printf("w-cycle svd time:%lf\n", test_result[1]);
+        printf("w-cycle svd time:%f\n", test_result[1]);
 
-        cudaMemset(dev_V, 0, sizeof(double) * width * width * batch);
-        cudaMemset(dev_U, 0, sizeof(double) * height * height * batch);
-        cudaMemset(dev_diag, 0, sizeof(double) * minmn * batch);
+        cudaMemset(dev_V, 0, sizeof(float) * width * width * batch);
+        cudaMemset(dev_U, 0, sizeof(float) * height * height * batch);
+        cudaMemset(dev_diag, 0, sizeof(float) * minmn * batch);
 
 
         // cusolver svd
@@ -990,7 +990,7 @@ void test8(){
         cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
         }
         
-        printf("cuslover svd time:%lf\n", test_result[2]); 
+        printf("cuslover svd time:%f\n", test_result[2]); 
         printf("===========================\n");
         free(host_A);
         cudaFree(dev_A);
@@ -1008,7 +1008,7 @@ void test9(){
     int th_array[6] = {32, 1, 32, 1, 32, 0};
     int tw_array[6] = {8, 8, 48, 48, 32, 0};
     
-    double time_result[24];
+    float time_result[24];
     int schedule = 1;
     for(int iter1=0; iter1<4; iter1++){
         int batch = 100;
@@ -1018,7 +1018,7 @@ void test9(){
         int shape[3] = {batch, height, width};
         
         // load A
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
         string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
         
         // read in host A
@@ -1032,7 +1032,7 @@ void test9(){
             }
         }
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
         fclose(A_fp);
 
@@ -1041,18 +1041,18 @@ void test9(){
             int tw=tw_array[iter2];
             if(th == 1)   th=height;
             
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-            double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+            float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
             test_result[0] = 5.0;
             svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
             
@@ -1094,7 +1094,7 @@ void test10(){
     for(int i=1; i<=5; i++){
         string folder_path1 = "./data/UF_matrixset/" + to_string(i) + "/";
 
-        double* host_A = (double*)malloc(sizeof(double)*MAX_BATCH * matrix_shapes[i-1]*matrix_shapes[i-1]);
+        float* host_A = (float*)malloc(sizeof(float)*MAX_BATCH * matrix_shapes[i-1]*matrix_shapes[i-1]);
         int probe = 0;
         int j = 0; // matrix count
         while(true){
@@ -1106,7 +1106,7 @@ void test10(){
                     break;
             }
 
-            while(fscanf(matrix_fp, "%lf", &host_A[probe]) != EOF && probe < MAX_BATCH * matrix_shapes[i-1]*matrix_shapes[i-1])
+            while(fscanf(matrix_fp, "%f", &host_A[probe]) != EOF && probe < MAX_BATCH * matrix_shapes[i-1]*matrix_shapes[i-1])
                 probe ++;
 
             fclose(matrix_fp);
@@ -1127,17 +1127,17 @@ void test10(){
         int minmn = height > width ? width : height;
 
         // copy to device
-        double* dev_A;
-        cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
-        cudaMemcpy(dev_A, host_A, sizeof(double) * height * width * batch, cudaMemcpyHostToDevice);
+        float* dev_A;
+        cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
+        cudaMemcpy(dev_A, host_A, sizeof(float) * height * width * batch, cudaMemcpyHostToDevice);
 
-        double *dev_U, *dev_V, *dev_diag;
-        cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-        cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-        cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+        float *dev_U, *dev_V, *dev_diag;
+        cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+        cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+        cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
         
         // do test
-        double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+        float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
         test_result[0] = 2.0;
 
         if(matrix_shapes[i-1] <= 32){
@@ -1149,7 +1149,7 @@ void test10(){
             cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
         }
 
-        printf("matrix: %d×%d×%d, speedup over cusolver: %lf / %lf = %lf\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]);
+        printf("matrix: %d×%d×%d, speedup over cusolver: %f / %f = %f\n", batch, height, width, test_result[2], test_result[1], test_result[2]/test_result[1]);
         printf("=========================================================\n");
     }
 }
@@ -1166,7 +1166,7 @@ void test11(){
             int shape[3] = {batch, height, width};
             int minmn = height > width ? width : height;
 
-            double* host_A = (double*)malloc(sizeof(double) * height * width);
+            float* host_A = (float*)malloc(sizeof(float) * height * width);
 
             string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -1182,26 +1182,26 @@ void test11(){
             }
 
             for(int i=0; i < height*width; i++){
-                fscanf(A_fp, "%lf", &host_A[i]);
+                fscanf(A_fp, "%f", &host_A[i]);
             }
 
             fclose(A_fp);
 
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-            double test_result[4] = {7.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+            float test_result[4] = {7.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
             
-            double result_buff1[6] = {0,0,0,0,0,0};
-            double result_buff2[6] = {0,0,0,0,0,0};
+            float result_buff1[6] = {0,0,0,0,0,0};
+            float result_buff2[6] = {0,0,0,0,0,0};
             int deep = 0;
 
             for(th=32; th<=height; th*=2){
@@ -1246,7 +1246,7 @@ void test12(int batch, int shape_){
     int shape[3] = {batch, height, width};
     int minmn = height > width ? width : height;
 
-    double* host_A = (double*)malloc(sizeof(double) * height * width);
+    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -1262,29 +1262,29 @@ void test12(int batch, int shape_){
     }
 
     for(int i=0; i < height*width; i++){
-        fscanf(A_fp, "%lf", &host_A[i]);
+        fscanf(A_fp, "%f", &host_A[i]);
     }
 
     fclose(A_fp);
 
-    double *dev_A;
-    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+    float *dev_A;
+    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
     for(int i=0; i<batch; i++){
-        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
     }
 
-    double *dev_U, *dev_V, *dev_diag;
-    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+    float *dev_U, *dev_V, *dev_diag;
+    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-    double test_result[4] = {5.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+    float test_result[4] = {5.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
     if(height<=48)
         svd_samll_matrix(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
     else
         svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
 
-    printf("case %dx%dx%d, our svd time:%lf\n", batch, height, width, test_result[1]);
+    printf("case %dx%dx%d, our svd time:%f\n", batch, height, width, test_result[1]);
     free(host_A);
     cudaFree(dev_A);
     cudaFree(dev_U);
@@ -1303,7 +1303,7 @@ void test13(int batch, int shape_){
     int shape[3] = {batch, height, width};
     int minmn = height > width ? width : height;
 
-    double* host_A = (double*)malloc(sizeof(double) * height * width);
+    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -1319,28 +1319,28 @@ void test13(int batch, int shape_){
     }
 
     for(int i=0; i < height*width; i++){
-        fscanf(A_fp, "%lf", &host_A[i]);
+        fscanf(A_fp, "%f", &host_A[i]);
     }
 
     fclose(A_fp);
 
-    double *dev_A;
-    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+    float *dev_A;
+    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
     for(int i=0; i<batch; i++){
-        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
     }
 
-    double *dev_U, *dev_V, *dev_diag;
-    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+    float *dev_U, *dev_V, *dev_diag;
+    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-    double test_result[4] = {5.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+    float test_result[4] = {5.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
     if(height<=32)
         cusolver_svd_batched(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
     else
         cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-    printf("case %dx%dx%d, cusolver svd time:%lf\n", batch, height, width, test_result[2]);
+    printf("case %dx%dx%d, cusolver svd time:%f\n", batch, height, width, test_result[2]);
     
     free(host_A);
     cudaFree(dev_A);
@@ -1361,7 +1361,7 @@ void test14(){
         int shape[3] = {batch, height, width};
         int minmn = height > width ? width : height;
         
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
 
         string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";   // in case
         // read in host A
@@ -1375,39 +1375,39 @@ void test14(){
             }
         }
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
         fclose(A_fp);
         
         steady_clock::time_point t1 = steady_clock::now();
         
         // copy to device
-        double *dev_A;
-        cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);      
-        cudaMemcpy(dev_A, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+        float *dev_A;
+        cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);      
+        cudaMemcpy(dev_A, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
 
         // do svd
-        double *dev_U, *dev_V, *dev_diag;
-        cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-        cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-        cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+        float *dev_U, *dev_V, *dev_diag;
+        cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+        cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+        cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-        double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+        float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
         test_result[0] = 2.0;
         
         svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
 
-        vector<double> re0(minmn * batch);
-        vector<double> re1(height * height * batch);
-        vector<double> re2(width * width * batch);
-        cudaMemcpy(re0.data(), dev_diag, sizeof(double) * minmn * batch, cudaMemcpyDeviceToHost);
-        cudaMemcpy(re1.data(), dev_U, sizeof(double) * height * height * batch, cudaMemcpyDeviceToHost);
-        cudaMemcpy(re2.data(), dev_V, sizeof(double) * width * width * batch, cudaMemcpyDeviceToHost);
+        vector<float> re0(minmn * batch);
+        vector<float> re1(height * height * batch);
+        vector<float> re2(width * width * batch);
+        cudaMemcpy(re0.data(), dev_diag, sizeof(float) * minmn * batch, cudaMemcpyDeviceToHost);
+        cudaMemcpy(re1.data(), dev_U, sizeof(float) * height * height * batch, cudaMemcpyDeviceToHost);
+        cudaMemcpy(re2.data(), dev_V, sizeof(float) * width * width * batch, cudaMemcpyDeviceToHost);
 
         steady_clock::time_point t2 = steady_clock::now();
-        duration<double> time_span = duration_cast<duration<double>>(t2 - t1);
+        duration<float> time_span = duration_cast<duration<float>>(t2 - t1);
 
-        printf("matrix:%d×%d×%d, our svd total: %lf\n", batch, height, width, time_span);
+        printf("matrix:%d×%d×%d, our svd total: %f\n", batch, height, width, time_span);
 
         free(host_A);
         cudaFree(dev_A);
@@ -1435,7 +1435,7 @@ void test15(){
             int shape[3] = {batch, height, width};
             int minmn = height > width ? width : height;
 
-            double* host_A = (double*)malloc(sizeof(double) * height * width);
+            float* host_A = (float*)malloc(sizeof(float) * height * width);
             string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
             // read in host A
@@ -1449,25 +1449,25 @@ void test15(){
                 }
             }
             for(int i=0; i < height*width; i++){
-                fscanf(A_fp, "%lf", &host_A[i]);
+                fscanf(A_fp, "%f", &host_A[i]);
             }
 
             fclose(A_fp);
 
             steady_clock::time_point t1 = steady_clock::now();
             
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-            double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+            float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
             test_result[0] = 2.0;
 
             // our svd
@@ -1478,17 +1478,17 @@ void test15(){
                 svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
             }
             
-            vector<double> re0(minmn * batch);
-            vector<double> re1(height * height * batch);
-            vector<double> re2(width * width * batch);
-            cudaMemcpy(re0.data(), dev_diag, sizeof(double) * minmn * batch, cudaMemcpyDeviceToHost);
-            cudaMemcpy(re1.data(), dev_U, sizeof(double) * height * height * batch, cudaMemcpyDeviceToHost);
-            cudaMemcpy(re2.data(), dev_V, sizeof(double) * width * width * batch, cudaMemcpyDeviceToHost);
+            vector<float> re0(minmn * batch);
+            vector<float> re1(height * height * batch);
+            vector<float> re2(width * width * batch);
+            cudaMemcpy(re0.data(), dev_diag, sizeof(float) * minmn * batch, cudaMemcpyDeviceToHost);
+            cudaMemcpy(re1.data(), dev_U, sizeof(float) * height * height * batch, cudaMemcpyDeviceToHost);
+            cudaMemcpy(re2.data(), dev_V, sizeof(float) * width * width * batch, cudaMemcpyDeviceToHost);
 
             steady_clock::time_point t2 = steady_clock::now();
-            duration<double> time_span = duration_cast<duration<double>>(t2 - t1);
+            duration<float> time_span = duration_cast<duration<float>>(t2 - t1);
 
-            printf("matrix:%d×%d×%d, our svd total: %lf\n", batch, height, width, time_span);
+            printf("matrix:%d×%d×%d, our svd total: %f\n", batch, height, width, time_span);
 
             free(host_A);
             cudaFree(dev_A);
@@ -1507,7 +1507,7 @@ void test16(){
     int tw_array[4] = {8, 16, 32, 48};
 
     // 32*(1-16), 1024
-    vector<vector<double>> time_result(4, vector<double>(20, 0));
+    vector<vector<float>> time_result(4, vector<float>(20, 0));
 
     // for(int i=0;i<4;i++)
     //     fill(time_result[i].begin(), time_result[i].end(), 0);
@@ -1521,7 +1521,7 @@ void test16(){
         int shape[3] = {batch, height, width};
         
         // load A
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
         string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
         
         // read in host A
@@ -1535,7 +1535,7 @@ void test16(){
             }
         }
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
         fclose(A_fp);
 
@@ -1565,18 +1565,18 @@ void test16(){
                 th = th_array[iter2];
                 if(th == 0)
                     break;
-                double *dev_A;
-                cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+                float *dev_A;
+                cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
                 for(int i=0; i<batch; i++){
-                    cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                    cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
                 }
 
-                double *dev_U, *dev_V, *dev_diag;
-                cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-                cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-                cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+                float *dev_U, *dev_V, *dev_diag;
+                cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+                cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+                cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-                double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+                float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
                 test_result[0] = 5.0;
                 svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
 
@@ -1608,7 +1608,7 @@ void test16(){
             for(int j=0; j<20; j++){
                 if(th_array[j]==0)
                     break;
-                printf(" %lf", time_result[i][j]);
+                printf(" %f", time_result[i][j]);
             }
             printf("\n");
         }
@@ -1629,7 +1629,7 @@ void test17(){
             int shape[3] = {batch, height, width};
             int minmn = height > width ? width : height;
 
-            double* host_A = (double*)malloc(sizeof(double) * height * width);
+            float* host_A = (float*)malloc(sizeof(float) * height * width);
 
             string matrix_path1 = "./data/robust_test/" + matrixes[iter1] + ".txt";
 
@@ -1641,23 +1641,23 @@ void test17(){
             }
 
             for(int i=0; i < height*width; i++){
-                fscanf(A_fp, "%lf", &host_A[i]);
+                fscanf(A_fp, "%f", &host_A[i]);
             }
 
             fclose(A_fp);
 
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-            double test_result[4] = {9.0, 1.0, 1.0, iter2}; // 0:tag, 1:time
+            float test_result[4] = {9.0, 1.0, 1.0, iter2}; // 0:tag, 1:time
             svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
          
             free(host_A);
@@ -1678,7 +1678,7 @@ void test18(int batch, int shape_){
     int shape[3] = {batch, height, width};
     int minmn = height > width ? width : height;
 
-    double* host_A = (double*)malloc(sizeof(double) * height * width);
+    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -1694,29 +1694,29 @@ void test18(int batch, int shape_){
     }
 
     for(int i=0; i < height*width; i++){
-        fscanf(A_fp, "%lf", &host_A[i]);
+        fscanf(A_fp, "%f", &host_A[i]);
     }
 
     fclose(A_fp);
 
-    double *dev_A;
-    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+    float *dev_A;
+    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
     for(int i=0; i<batch; i++){
-        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
     }
 
-    double *dev_U, *dev_V, *dev_diag;
-    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+    float *dev_U, *dev_V, *dev_diag;
+    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-    double test_result[4] = {8.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+    float test_result[4] = {8.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
     if(height<=48)
         svd_samll_matrix(dev_A, shape, dev_diag, dev_U,dev_V, test_result);
     else
         svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
 
-    printf("case %dx%dx%d, evd1 time:%lf, evd10 time:%lf\n", batch, height, width, test_result[3], test_result[2]);
+    printf("case %dx%dx%d, evd1 time:%f, evd10 time:%f\n", batch, height, width, test_result[3], test_result[2]);
     free(host_A);
     cudaFree(dev_A);
     cudaFree(dev_U);
@@ -1732,7 +1732,7 @@ void test19(int batch, int shape_, int th=32, int tw=16){
     int shape[3] = {batch, height, width};
     int minmn = height > width ? width : height;
 
-    double* host_A = (double*)malloc(sizeof(double) * height * width);
+    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -1748,26 +1748,26 @@ void test19(int batch, int shape_, int th=32, int tw=16){
     }
 
     for(int i=0; i < height*width; i++){
-        fscanf(A_fp, "%lf", &host_A[i]);
+        fscanf(A_fp, "%f", &host_A[i]);
     }
 
     fclose(A_fp);
 
-    double *dev_A;
-    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+    float *dev_A;
+    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
     for(int i=0; i<batch; i++){
-        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
     }
 
-    double *dev_U, *dev_V, *dev_diag;
-    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+    float *dev_U, *dev_V, *dev_diag;
+    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-    double test_result[4] = {5.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+    float test_result[4] = {5.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
     svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
 
-    printf("case %dx%dx%d, our svd time:%lf\n", batch, height, width, test_result[1]);
+    printf("case %dx%dx%d, our svd time:%f\n", batch, height, width, test_result[1]);
     free(host_A);
     cudaFree(dev_A);
     cudaFree(dev_U);
@@ -1789,7 +1789,7 @@ void test20(int iter2=15){
         int shape[3] = {batch, height, width};
         int minmn = height > width ? width : height;
 
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
 
         string matrix_path1 = "./data/robust_test/" + matrixes[iter1] + ".txt";
 
@@ -1801,68 +1801,68 @@ void test20(int iter2=15){
         }
 
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
 
         fclose(A_fp);
 
-        double *dev_A, *dev_A0;
-        cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
-        cudaMalloc((void **)&dev_A0, sizeof(double) * height * width * batch);
+        float *dev_A, *dev_A0;
+        cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
+        cudaMalloc((void **)&dev_A0, sizeof(float) * height * width * batch);
         for(int i=0; i<batch; i++){
-            cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+            cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
         }
 
-        double *dev_U, *dev_V, *dev_diag, *dev_diag_base1, *dev_diag_base2;
-        cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-        cudaMalloc((void **)&dev_diag_base1, sizeof(double) * minmn * batch);
-        cudaMalloc((void **)&dev_diag_base2, sizeof(double) * minmn * batch);
-        cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-        cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+        float *dev_U, *dev_V, *dev_diag, *dev_diag_base1, *dev_diag_base2;
+        cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+        cudaMalloc((void **)&dev_diag_base1, sizeof(float) * minmn * batch);
+        cudaMalloc((void **)&dev_diag_base2, sizeof(float) * minmn * batch);
+        cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+        cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-        cudaMemcpy(dev_A0, dev_A, sizeof(double) * height * width * batch, cudaMemcpyDeviceToDevice);
-        double test_result[4] = {10.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+        cudaMemcpy(dev_A0, dev_A, sizeof(float) * height * width * batch, cudaMemcpyDeviceToDevice);
+        float test_result[4] = {10.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
         test_result[3] = 100;
         cusolver_svd(dev_A0, shape, dev_diag_base1, dev_U, dev_V, test_result);
         
-        // vector<double> re1(minmn);
-        // cudaMemcpy(re1.data(), dev_diag_base, sizeof(double) * minmn, cudaMemcpyDeviceToHost);
+        // vector<float> re1(minmn);
+        // cudaMemcpy(re1.data(), dev_diag_base, sizeof(float) * minmn, cudaMemcpyDeviceToHost);
         // cudaDeviceSynchronize();
-        // sort(re1.begin(), re1.end(), greater<double>());
+        // sort(re1.begin(), re1.end(), greater<float>());
         // print_matrix(re1.data(), 32, 16, "dev_diag_base1.txt");
 
         test_result[3] = 100;
         svd_large_matrix(dev_A, shape, dev_diag_base2, dev_U, dev_V, 0, 0, test_result);
 
-        // cudaMemcpy(re1.data(), dev_diag, sizeof(double) * minmn, cudaMemcpyDeviceToHost);
+        // cudaMemcpy(re1.data(), dev_diag, sizeof(float) * minmn, cudaMemcpyDeviceToHost);
         // cudaDeviceSynchronize();
-        // sort(re1.begin(), re1.end(), greater<double>());
+        // sort(re1.begin(), re1.end(), greater<float>());
         // print_matrix(re1.data(), 32, 16, "dev_diag_base2.txt");
         
         test_result[3] = iter2;
         svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
 
-        double residual2 = get_residual2(dev_diag_base2, dev_diag, height);
+        float residual2 = get_residual2(dev_diag_base2, dev_diag, height);
         printf("our residual:%e\n", residual2);
 
-        cudaMemset(dev_V, 0, sizeof(double) * width * width * batch);
-        cudaMemset(dev_U, 0, sizeof(double) * height * height * batch);
-        cudaMemset(dev_diag, 0, sizeof(double) * minmn * batch);
+        cudaMemset(dev_V, 0, sizeof(float) * width * width * batch);
+        cudaMemset(dev_U, 0, sizeof(float) * height * height * batch);
+        cudaMemset(dev_diag, 0, sizeof(float) * minmn * batch);
 
         cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
 
-        double residual3 = get_residual2(dev_diag_base1, dev_diag, height);
+        float residual3 = get_residual2(dev_diag_base1, dev_diag, height);
         printf("cusolver residual:%e\n", residual3);
 
-        // vector<double> re1(minmn);
-        // cudaMemcpy(re1.data(), dev_diag, sizeof(double) * minmn, cudaMemcpyDeviceToHost);
+        // vector<float> re1(minmn);
+        // cudaMemcpy(re1.data(), dev_diag, sizeof(float) * minmn, cudaMemcpyDeviceToHost);
         // cudaDeviceSynchronize();
-        // sort(re1.begin(), re1.end(), greater<double>());
+        // sort(re1.begin(), re1.end(), greater<float>());
         // print_matrix(re1.data(), 32, 16, "dev_diag1.txt");
 
-        // cudaMemcpy(re1.data(), dev_diag_base, sizeof(double) * minmn, cudaMemcpyDeviceToHost);
+        // cudaMemcpy(re1.data(), dev_diag_base, sizeof(float) * minmn, cudaMemcpyDeviceToHost);
         // cudaDeviceSynchronize();
-        // sort(re1.begin(), re1.end(), greater<double>());
+        // sort(re1.begin(), re1.end(), greater<float>());
         // print_matrix(re1.data(), 32, 16, "dev_diag_base.txt");
 
         free(host_A);
@@ -1887,7 +1887,7 @@ void test21(int iter2=15){
         int shape[3] = {batch, height, width};
         int minmn = height > width ? width : height;
 
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
 
         string matrix_path1 = "./data/robust_test/" + matrixes[iter1] + ".txt";
 
@@ -1899,49 +1899,49 @@ void test21(int iter2=15){
         }
 
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
 
         fclose(A_fp);
 
-        double *dev_A;
-        cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+        float *dev_A;
+        cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
         for(int i=0; i<batch; i++){
-            cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+            cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
         }
 
-        double *dev_U, *dev_V, *dev_diag;
-        cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-        cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-        cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+        float *dev_U, *dev_V, *dev_diag;
+        cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+        cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+        cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
         
-        double test_result[4] = {10.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+        float test_result[4] = {10.0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
         test_result[3] = iter2;
         svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, 0, 0, test_result);
-        double residual = get_residual(host_A, dev_U, dev_diag, dev_V, height);
+        float residual = get_residual(host_A, dev_U, dev_diag, dev_V, height);
         printf("our residual:%e\n", residual);
 
-        // double* re4 = (double*)malloc(sizeof(double) * height * height);
-        // cudaMemcpy(re4, dev_U, sizeof(double) * height * height, cudaMemcpyDeviceToHost);
+        // float* re4 = (float*)malloc(sizeof(float) * height * height);
+        // cudaMemcpy(re4, dev_U, sizeof(float) * height * height, cudaMemcpyDeviceToHost);
         // cudaDeviceSynchronize();
         // print_matrix(re4, 512, 512, "U.txt");        
         // int orth = orth_matrix_verify(re4, height);
         // printf("U orth? %d\n", orth);
 
-        // vector<double> re5(width * width);
-        // cudaMemcpy(re5.data(), dev_V, sizeof(double) * width * width, cudaMemcpyDeviceToHost);
+        // vector<float> re5(width * width);
+        // cudaMemcpy(re5.data(), dev_V, sizeof(float) * width * width, cudaMemcpyDeviceToHost);
         // cudaDeviceSynchronize();
         // print_matrix(re5.data(), 512, 512, "U.txt");
 
-        cudaMemset(dev_V, 0, sizeof(double) * width * width * batch);
-        cudaMemset(dev_U, 0, sizeof(double) * height * height * batch);
-        cudaMemset(dev_diag, 0, sizeof(double) * minmn * batch);
+        cudaMemset(dev_V, 0, sizeof(float) * width * width * batch);
+        cudaMemset(dev_U, 0, sizeof(float) * height * height * batch);
+        cudaMemset(dev_diag, 0, sizeof(float) * minmn * batch);
         cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
-        double residual1 = get_residual(host_A, dev_U, dev_diag, dev_V, height);
+        float residual1 = get_residual(host_A, dev_U, dev_diag, dev_V, height);
         printf("cusolver residual:%e\n", residual1);
 
-        // double* re5 = (double*)malloc(sizeof(double) * height * height);
-        // cudaMemcpy(re5, dev_U, sizeof(double) * height * height, cudaMemcpyDeviceToHost);
+        // float* re5 = (float*)malloc(sizeof(float) * height * height);
+        // cudaMemcpy(re5, dev_U, sizeof(float) * height * height, cudaMemcpyDeviceToHost);
         // cudaDeviceSynchronize();
         // print_matrix(re5, 512, 512, "U1.txt");
         
@@ -1969,7 +1969,7 @@ void test22(){
         int shape[3] = {batch, height, width};
         int minmn = height > width ? width : height;
 
-        double* host_A = (double*)malloc(sizeof(double) * height * width);
+        float* host_A = (float*)malloc(sizeof(float) * height * width);
 
         string matrix_path1 = "./data/robust_test/" + matrixes[iter1] + ".txt";
 
@@ -1981,27 +1981,27 @@ void test22(){
         }
 
         for(int i=0; i < height*width; i++){
-            fscanf(A_fp, "%lf", &host_A[i]);
+            fscanf(A_fp, "%f", &host_A[i]);
         }
 
         fclose(A_fp);
-        double iter2 = 5;
+        float iter2 = 5;
         for(int i=0;i<20; i++){
-            double *dev_A;
-            cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+            float *dev_A;
+            cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
             for(int i=0; i<batch; i++){
-                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+                cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
             }
 
-            double *dev_U, *dev_V, *dev_diag;
-            cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-            cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-            cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+            float *dev_U, *dev_V, *dev_diag;
+            cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+            cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+            cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-            double test_result[4] = {10.0, 1.0, 1.0, iter2+i}; // 0:tag, 1:time
+            float test_result[4] = {10.0, 1.0, 1.0, iter2+i}; // 0:tag, 1:time
             cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
 
-            double resi = get_residual(host_A, dev_U, dev_diag, dev_V, width);
+            float resi = get_residual(host_A, dev_U, dev_diag, dev_V, width);
             printf("max_sweep:%d, resi:%e\n", (int)iter2+i, resi);
             
             cudaFree(dev_A);
@@ -2036,7 +2036,7 @@ void test0(){
 
     printf("matrix:%d×%d×%d, tile:%d×%d\n", batch, height, width, th, tw);
 
-    double* host_A = (double*)malloc(sizeof(double) * height * width);
+    float* host_A = (float*)malloc(sizeof(float) * height * width);
 
     string matrix_path1 = "./data/generated_matrixes/A_h" + to_string(height) + "_w" + to_string(width)+ ".txt";
 
@@ -2052,23 +2052,23 @@ void test0(){
     }
 
     for(int i=0; i < height*width; i++){
-        fscanf(A_fp, "%lf", &host_A[i]);
+        fscanf(A_fp, "%f", &host_A[i]);
     }
 
     fclose(A_fp);
 
-    double *dev_A;
-    cudaMalloc((void **)&dev_A, sizeof(double) * height * width * batch);
+    float *dev_A;
+    cudaMalloc((void **)&dev_A, sizeof(float) * height * width * batch);
     for(int i=0; i<batch; i++){
-        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(double) * height * width, cudaMemcpyHostToDevice);
+        cudaMemcpy(dev_A + height*width*i, host_A, sizeof(float) * height * width, cudaMemcpyHostToDevice);
     }
 
-    double *dev_U, *dev_V, *dev_diag;
-    cudaMalloc((void **)&dev_diag, sizeof(double) * minmn * batch);
-    cudaMalloc((void **)&dev_U, sizeof(double) * height * height * batch);
-    cudaMalloc((void **)&dev_V, sizeof(double) * width * width * batch);
+    float *dev_U, *dev_V, *dev_diag;
+    cudaMalloc((void **)&dev_diag, sizeof(float) * minmn * batch);
+    cudaMalloc((void **)&dev_U, sizeof(float) * height * height * batch);
+    cudaMalloc((void **)&dev_V, sizeof(float) * width * width * batch);
 
-    double test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
+    float test_result[4] = {0, 1.0, 1.0, 1.0}; // 0:tag, 1:time
     test_result[0] = 2.0;
 
     // our svd
@@ -2079,23 +2079,23 @@ void test0(){
        svd_large_matrix(dev_A, shape, dev_diag, dev_U, dev_V, th, tw, test_result);
     }
     
-    vector<double> re0(minmn * batch);
-    vector<double> re1(height * height * batch);
-    vector<double> re2(width * width * batch);
-    cudaMemcpy(re0.data(), dev_diag, sizeof(double) * minmn * batch, cudaMemcpyDeviceToHost);
-    cudaMemcpy(re1.data(), dev_U, sizeof(double) * height * height * batch, cudaMemcpyDeviceToHost);
-    cudaMemcpy(re2.data(), dev_V, sizeof(double) * width * width * batch, cudaMemcpyDeviceToHost);
+    vector<float> re0(minmn * batch);
+    vector<float> re1(height * height * batch);
+    vector<float> re2(width * width * batch);
+    cudaMemcpy(re0.data(), dev_diag, sizeof(float) * minmn * batch, cudaMemcpyDeviceToHost);
+    cudaMemcpy(re1.data(), dev_U, sizeof(float) * height * height * batch, cudaMemcpyDeviceToHost);
+    cudaMemcpy(re2.data(), dev_V, sizeof(float) * width * width * batch, cudaMemcpyDeviceToHost);
 
     for(int i=0; i<batch; i++){
-        sort(re0.begin() + i*minmn, re0.begin() + (i+1)*minmn, greater<double>());
+        sort(re0.begin() + i*minmn, re0.begin() + (i+1)*minmn, greater<float>());
     }
     print_matrix(re0.data(), batch, minmn, "./io_files/out.txt");
-    printf("svd time:%lf\n", test_result[1]);
+    printf("svd time:%f\n", test_result[1]);
     printf("singular value have been writed into ./io_files/out.txt\n");
 
-    cudaMemset(dev_V, 0, sizeof(double) * width * width * batch);
-	cudaMemset(dev_U, 0, sizeof(double) * height * height * batch);
-    cudaMemset(dev_diag, 0, sizeof(double) * minmn * batch);
+    cudaMemset(dev_V, 0, sizeof(float) * width * width * batch);
+	cudaMemset(dev_U, 0, sizeof(float) * height * height * batch);
+    cudaMemset(dev_diag, 0, sizeof(float) * minmn * batch);
 
 
     // cusolver svd
@@ -2106,15 +2106,15 @@ void test0(){
        cusolver_svd(dev_A, shape, dev_diag, dev_U, dev_V, test_result);
     }
     
-    vector<double> re3(minmn * batch);
-    vector<double> re4(height * height * batch);
-    vector<double> re5(width * width * batch);
-    cudaMemcpy(re3.data(), dev_diag, sizeof(double) * minmn * batch, cudaMemcpyDeviceToHost);
-    cudaMemcpy(re4.data(), dev_U, sizeof(double) * height * height * batch, cudaMemcpyDeviceToHost);
-    cudaMemcpy(re5.data(), dev_V, sizeof(double) * width * width * batch, cudaMemcpyDeviceToHost);
+    vector<float> re3(minmn * batch);
+    vector<float> re4(height * height * batch);
+    vector<float> re5(width * width * batch);
+    cudaMemcpy(re3.data(), dev_diag, sizeof(float) * minmn * batch, cudaMemcpyDeviceToHost);
+    cudaMemcpy(re4.data(), dev_U, sizeof(float) * height * height * batch, cudaMemcpyDeviceToHost);
+    cudaMemcpy(re5.data(), dev_V, sizeof(float) * width * width * batch, cudaMemcpyDeviceToHost);
 
     print_matrix(re3.data(), batch, minmn, "./io_files/out_lib.txt");
-    printf("cuslover svd time:%lf\n", test_result[2]);
+    printf("cuslover svd time:%f\n", test_result[2]);
     printf("singular value have been writed into ./io_files/out_lib.txt\n");
 
     free(host_A);

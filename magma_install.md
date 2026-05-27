@@ -62,7 +62,7 @@
     Then Run:
     ```shell
     make lib -j
-    sudo make install prefix=/usr/local/magma -j
+    sudo make install prefix=../magma -j
     make clean
     ```
     magma will be installed in `/usr/local/magma`. Bythe way, you may need to set this ENV:

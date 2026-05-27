@@ -21,7 +21,7 @@ using namespace std;
  * @param dev_U left singlar matrix, output
  * @param dev_V right singlar matrix, output
  */
-void cusolver_svd(double* dev_A, int* shape, double* dev_diag, double* dev_U, double* dev_V, double* test_tag=nullptr){
+void cusolver_svd(float* dev_A, int* shape, float* dev_diag, float* dev_U, float* dev_V, float* test_tag=nullptr){
     cusolverDnHandle_t cusolverH = NULL;
     cudaStream_t stream = NULL;
     gesvdjInfo_t gesvdj_params = NULL;
@@ -38,11 +38,11 @@ void cusolver_svd(double* dev_A, int* shape, double* dev_diag, double* dev_U, do
 
     int *d_info = NULL;  /* error info */
     int lwork = 0;       /* size of workspace */
-    double *d_work = NULL; /* devie workspace for gesvdj */
+    float *d_work = NULL; /* devie workspace for gesvdj */
     int info = 0;        /* host copy of error info */
     
     /* configuration of gesvdj  */
-    const double tol = 1e-10;
+    const float tol = 1e-6f;
     int max_sweeps = 20;
     if(test_tag != nullptr && test_tag[0] == 10.0){
         // specify maxsweep
@@ -52,7 +52,7 @@ void cusolver_svd(double* dev_A, int* shape, double* dev_diag, double* dev_U, do
     const cusolverEigMode_t jobz = CUSOLVER_EIG_MODE_VECTOR; // compute eigenvectors.
     const int econ = 0 ; /* econ = 1 for economy size */
 
-    double residual = 0;
+    float residual = 0;
     int executed_sweeps = 0;
 
     cusolverDnCreate(&cusolverH);
@@ -60,24 +60,24 @@ void cusolver_svd(double* dev_A, int* shape, double* dev_diag, double* dev_U, do
     cusolverDnSetStream(cusolverH, stream);
 
     cusolverDnCreateGesvdjInfo(&gesvdj_params);
-    // cusolverDnXgesvdjSetTolerance(gesvdj_params, tol);
+    cusolverDnXgesvdjSetTolerance(gesvdj_params, tol);
     cusolverDnXgesvdjSetMaxSweeps(gesvdj_params, max_sweeps);
     cudaMalloc((void**)&d_info, sizeof(int));
 
-    cusolverDnDgesvdj_bufferSize(cusolverH, jobz, econ, m, n, dev_A, lda, dev_diag, dev_U, ldu, dev_V, ldv, &lwork, gesvdj_params);
+    cusolverDnSgesvdj_bufferSize(cusolverH, jobz, econ, m, n, dev_A, lda, dev_diag, dev_U, ldu, dev_V, ldv, &lwork, gesvdj_params);
 
-    cudaMalloc((void**)&d_work , sizeof(double)*lwork);
+    cudaMalloc((void**)&d_work , sizeof(float)*lwork);
 
     clock_t start, end;
     start = clock();
 
     for(int i=0; i<batch; i++){
-        cusolverDnDgesvdj(cusolverH, jobz, econ, m, n, dev_A + lda*n*i, lda, dev_diag + minmn*i, dev_U + ldu*m*i, ldu, dev_V + ldv*n*i, ldv, d_work, lwork, d_info, gesvdj_params);
+        cusolverDnSgesvdj(cusolverH, jobz, econ, m, n, dev_A + lda*n*i, lda, dev_diag + minmn*i, dev_U + ldu*m*i, ldu, dev_V + ldv*n*i, ldv, d_work, lwork, d_info, gesvdj_params);
         cudaDeviceSynchronize();
     }
 
     end = clock();
-    double lib_time = (double)(end - start) / CLOCKS_PER_SEC;
+    float lib_time = (float)(end - start) / CLOCKS_PER_SEC;
     if(test_tag != nullptr){
         test_tag[2] = lib_time;
     }
@@ -91,7 +91,7 @@ void cusolver_svd(double* dev_A, int* shape, double* dev_diag, double* dev_U, do
 }
 
 /**
- * @brief cusolver Dn(dense) D(double) ge(general) svd j(jacobi) Batched, matrix shape shall lessequal than 32
+ * @brief cusolver Dn(dense) D(float) ge(general) svd j(jacobi) Batched, matrix shape shall lessequal than 32
  * 
  * @param dev_A A matrix, sizes batch * height * width, input
  * @param shape int array, {n, h, w}, input
@@ -99,7 +99,7 @@ void cusolver_svd(double* dev_A, int* shape, double* dev_diag, double* dev_U, do
  * @param dev_U left singlar matrix, output
  * @param dev_V right singlar matrix, output
  */
-void cusolver_svd_batched(double* dev_A, int* shape, double* dev_diag, double* dev_U, double* dev_V, double* test_tag=nullptr){
+void cusolver_svd_batched(float* dev_A, int* shape, float* dev_diag, float* dev_U, float* dev_V, float* test_tag=nullptr){
     cusolverDnHandle_t cusolverH = NULL;
     cudaStream_t stream = NULL;
     gesvdjInfo_t gesvdj_params = NULL;
@@ -123,9 +123,9 @@ void cusolver_svd_batched(double* dev_A, int* shape, double* dev_diag, double* d
 
     int *d_info = nullptr; /* batchSize */
     int lwork = 0;            /* size of workspace */
-    double *d_work = nullptr; /* device workspace for getrf */
+    float *d_work = nullptr; /* device workspace for getrf */
 
-    const double tol = 1.e-7;
+    const float tol = 1.e-6f;
     const int max_sweeps = 15;
     const int sort_svd = 0;                                  /* don't sort singular values */
     const cusolverEigMode_t jobz = CUSOLVER_EIG_MODE_VECTOR; /* compute singular vectors */
@@ -154,18 +154,18 @@ void cusolver_svd_batched(double* dev_A, int* shape, double* dev_diag, double* d
 
 
     /* step 4: query working space of gesvdjBatched */
-    cusolverDnDgesvdjBatched_bufferSize(cusolverH, jobz, m, n, dev_A, lda, dev_diag, dev_U, ldu, dev_V, ldv, &lwork, gesvdj_params, batch);
-    cudaMalloc(reinterpret_cast<void **>(&d_work), sizeof(double) * lwork);
+    cusolverDnSgesvdjBatched_bufferSize(cusolverH, jobz, m, n, dev_A, lda, dev_diag, dev_U, ldu, dev_V, ldv, &lwork, gesvdj_params, batch);
+    cudaMalloc(reinterpret_cast<void **>(&d_work), sizeof(float) * lwork);
     
     clock_t start, end;
     start = clock();
 
     /* step 5: compute singular values of A */
-    cusolverDnDgesvdjBatched(cusolverH, jobz, m, n, dev_A, lda, dev_diag, dev_U, ldu, dev_V, ldv, d_work, lwork, d_info, gesvdj_params, batch);
+    cusolverDnSgesvdjBatched(cusolverH, jobz, m, n, dev_A, lda, dev_diag, dev_U, ldu, dev_V, ldv, d_work, lwork, d_info, gesvdj_params, batch);
     cudaStreamSynchronize(stream);
 
     end = clock();
-    double lib_time = (double)(end - start) / CLOCKS_PER_SEC;
+    float lib_time = (float)(end - start) / CLOCKS_PER_SEC;
     if(test_tag != nullptr){
         test_tag[2] = lib_time;
     }
